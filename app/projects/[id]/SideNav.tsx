@@ -1,0 +1,37 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Icon } from "@/app/ui/Icon";
+
+const ITEMS = [
+  { path: "", label: "Overview", icon: "overview" },
+  { path: "/plans", label: "Plans", icon: "plans" },
+  { path: "/tasks", label: "Tasks", icon: "tasks" },
+  { path: "/photos", label: "Photos", icon: "photos" },
+  { path: "/files", label: "Files", icon: "files" },
+  { path: "/forms", label: "Forms", icon: "forms" },
+  { path: "/messages", label: "Messages", icon: "messages" },
+  { path: "/reports", label: "Reports", icon: "reports" },
+  { sep: true },
+  { path: "/team", label: "Team", icon: "team" },
+  { path: "/settings", label: "Settings", icon: "settings", admin: true },
+] as const;
+
+export function SideNav({ base, isAdmin }: { base: string; isAdmin: boolean }) {
+  const pathname = usePathname();
+  return (
+    <nav>
+      <Link href="/" style={{ opacity: 0.7 }}><Icon name="back" /><span>All projects</span></Link>
+      <div className="sep" />
+      {ITEMS.map((it, i) => {
+        if ("sep" in it) return <div key={i} className="sep" />;
+        if ("admin" in it && it.admin && !isAdmin) return null;
+        const href = base + it.path;
+        const on = it.path === "" ? pathname === base : pathname.startsWith(href);
+        return (
+          <Link key={it.label} href={href} className={on ? "on" : ""}><Icon name={it.icon} /><span>{it.label}</span></Link>
+        );
+      })}
+    </nav>
+  );
+}

@@ -1,0 +1,106 @@
+import Link from "next/link";
+import { projectPage } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { STATUSES } from "@/lib/status";
+import { ago, today } from "@/lib/fmt";
+import { Avatar } from "@/app/ui/bits";
+
+export default async function Overview({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const { p } = await projectPage(id);
+  const base = `/projects/${p.id}`;
+  const byStatus = new Map((await q<{ status: string; n: number }>("SELECT status, count(*)::int AS n FROM tasks WHERE project_id = $1 GROUP BY status", [p.id])).map((r) => [r.status, r.n]));
+  const total = [...byStatus.values()].reduce((a, b) => a + b, 0);
+  const overdue = (await q<{ n: number }>("SELECT count(*)::int AS n FROM tasks WHERE project_id = $1 AND status IN ('p1','p2','p3') AND end_date < $2", [p.id, today()]))[0].n;
+  const byCat = await q<{ name: string; color: string; n: number }>(
+    `SELECT COALESCE(c.name, 'No category') AS name, COALESCE(c.color, '#9aa5b1') AS color, count(*)::int AS n FROM tasks t LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.project_id = $1 AND t.status IN ('p1','p2','p3') GROUP BY 1, 2 ORDER BY n DESC LIMIT 8`, [p.id]);
+  const byWho = await q<{ name: string; n: number }>(
+    `SELECT COALESCE(u.name, 'Unassigned') AS name, count(*)::int AS n FROM tasks t LEFT JOIN users u ON u.id = t.assignee_id
+     WHERE t.project_id = $1 AND t.status IN ('p1','p2','p3') GROUP BY 1 ORDER BY n DESC LIMIT 8`, [p.id]);
+  const feed = await q<{ id: number; entity: string; entity_id: number | null; action: string; detail: string | null; at: string; name: string | null }>(
+    `SELECT a.id, a.entity, a.entity_id, a.action, a.detail, a.at, u.name FROM activity a LEFT JOIN users u ON u.id = a.user_id
+     WHERE a.project_id = $1 ORDER BY a.at DESC, a.id DESC LIMIT 12`, [p.id]);
+  const photos = await q<{ id: number; name: string }>("SELECT id, name FROM files WHERE project_id = $1 AND kind = 'photo' ORDER BY uploaded_at DESC LIMIT 6", [p.id]);
+  const plans = await q<{ id: number; number: string; title: string; file_id: number; mime: string; pins: number }>(
+    `SELECT s.id, s.number, s.title, v.file_id, f.mime, (SELECT count(*)::int FROM tasks t WHERE t.sheet_id = s.id AND t.status IN ('p1','p2','p3')) AS pins
+     FROM plan_sheets s JOIN plan_versions v ON v.sheet_id = s.id AND v.version_no = (SELECT MAX(version_no) FROM plan_versions WHERE sheet_id = s.id)
+     JOIN files f ON f.id = v.file_id WHERE s.project_id = $1 ORDER BY s.number LIMIT 4`, [p.id]);
+  const maxCat = Math.max(1, ...byCat.map((c) => c.n)), maxWho = Math.max(1, ...byWho.map((c) => c.n));
+  const link = (e: { entity: string; entity_id: number | null }) =>
+    e.entity === "task" && e.entity_id ? `${base}/tasks/${e.entity_id}` : e.entity === "plan" && e.entity_id ? `${base}/plans/${e.entity_id}` : e.entity === "form" && e.entity_id ? `${base}/forms/${e.entity_id}` : null;
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>{p.name}</h1>
+        <span className="muted">{[p.code, p.address].filter(Boolean).join(" · ")}</span>
+      </div>
+      <div className="main">
+        <div className="kpis">
+          {STATUSES.map((s) => (
+            <Link key={s.key} href={`${base}/tasks?status=${s.key}`} className="kpi" style={{ "--c": s.color, textDecoration: "none" } as React.CSSProperties}>
+              <span className="muted small">{s.label}</span><b>{byStatus.get(s.key) ?? 0}</b>
+            </Link>
+          ))}
+          <Link href={`${base}/tasks?due=overdue`} className="kpi" style={{ "--c": "#d6343a", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Overdue</span><b className={overdue ? "overdue" : ""}>{overdue}</b>
+          </Link>
+        </div>
+        {total === 0 && <div className="empty" style={{ marginBottom: 14 }}>No tasks yet. Open <Link href={`${base}/plans`}>Plans</Link> to drop a pin, or <Link href={`${base}/tasks?new=1`}>create a task</Link>.</div>}
+        <div className="grid c2">
+          <div className="card">
+            <h2>Open tasks by category</h2>
+            <div className="bars">
+              {byCat.map((c) => <div key={c.name} className="bar-row" style={{ "--c": c.color } as React.CSSProperties}><span>{c.name}</span><div className="track"><div style={{ width: `${(c.n / maxCat) * 100}%` }} /></div><b>{c.n}</b></div>)}
+              {byCat.length === 0 && <span className="muted">Nothing open.</span>}
+            </div>
+          </div>
+          <div className="card">
+            <h2>Open tasks by person</h2>
+            <div className="bars">
+              {byWho.map((c) => <div key={c.name} className="bar-row"><span>{c.name}</span><div className="track"><div style={{ width: `${(c.n / maxWho) * 100}%` }} /></div><b>{c.n}</b></div>)}
+              {byWho.length === 0 && <span className="muted">Nothing open.</span>}
+            </div>
+          </div>
+          <div className="card">
+            <h2>Plans</h2>
+            {plans.length === 0 ? <span className="muted">No plans uploaded.</span> : (
+              <div className="grid c3" style={{ gap: 10 }}>
+                {plans.map((s) => (
+                  <Link key={s.id} href={`${base}/plans/${s.id}`} style={{ textDecoration: "none" }}>
+                    {s.mime.startsWith("image/") && (/* eslint-disable-next-line @next/next/no-img-element */
+                      <img src={`/files/${s.file_id}`} alt="" style={{ width: "100%", height: 90, objectFit: "cover", border: "1px solid var(--line)", borderRadius: 4, display: "block" }} />)}
+                    <b>{s.number}</b> <span className="muted small">{s.pins} open pin{s.pins === 1 ? "" : "s"}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="card">
+            <h2>Recent photos</h2>
+            {photos.length === 0 ? <span className="muted">No photos yet.</span> : (
+              <div className="thumbs">{photos.map((f) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <a key={f.id} href={`/files/${f.id}`} target="_blank"><img src={`/files/${f.id}`} alt={f.name} /></a>))}</div>
+            )}
+          </div>
+          <div className="card" style={{ gridColumn: "1 / -1" }}>
+            <h2>Recent activity</h2>
+            <div className="feed">
+              {feed.map((e) => {
+                const l = link(e);
+                return (
+                  <div key={e.id}><Avatar name={e.name} />
+                    <div className="grow"><b>{e.name ?? "System"}</b> {e.action}{e.detail && <> — {l ? <Link href={l}>{e.detail}</Link> : e.detail}</>}
+                      <div className="muted small">{ago(e.at)}</div></div></div>
+                );
+              })}
+              {feed.length === 0 && <span className="muted">Nothing has happened yet.</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

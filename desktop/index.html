@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FieldAgentFieldwire</title>
+    <style>
+      html, body { height: 100%; margin: 0; overflow: hidden; }
+      body {
+        display: flex; align-items: center; justify-content: center; color: #fff;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        background: radial-gradient(ellipse at 50% 38%, #1f4f8a 0%, #14263a 60%, #0b1624 100%);
+      }
+      main { display: flex; flex-direction: column; align-items: center; text-align: center; }
+      img { width: 112px; height: 112px; filter: drop-shadow(0 14px 28px rgba(0,0,0,.5)); animation: pop .8s cubic-bezier(.2,.9,.3,1.2) both; }
+      h1 { margin: 26px 0 0; font-size: 32px; font-weight: 300; letter-spacing: .1em; animation: rise .8s ease-out .3s both; }
+      h1 b { font-weight: 700; color: #5aa5f5; }
+      .rule { width: 56px; height: 3px; border-radius: 2px; margin: 18px 0 16px; background: #1f7ae0; animation: grow .7s ease-out .6s both; }
+      .tag { font-size: 13px; letter-spacing: .3em; text-transform: uppercase; color: rgba(255,255,255,.55); animation: rise .8s ease-out .7s both; }
+      .bar { position: relative; width: 240px; height: 3px; margin-top: 44px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.12); }
+      .bar::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40%; background: linear-gradient(90deg, transparent, #5aa5f5, transparent); animation: sweep 1.4s ease-in-out infinite; }
+      p { margin: 14px 0 0; font-size: 12px; letter-spacing: .08em; color: rgba(255,255,255,.5); max-width: 520px; }
+      @keyframes pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+      @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+      @keyframes grow { from { opacity: 0; transform: scaleX(0); } to { opacity: 1; transform: none; } }
+      @keyframes sweep { from { left: -40%; } to { left: 100%; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="icon.svg" alt="" />
+      <h1>FieldAgent<b>Fieldwire</b></h1>
+      <div class="rule"></div>
+      <div class="tag">Algarve Builders</div>
+      <div class="bar"></div>
+      <p>Starting&hellip;</p>
+    </main>
+  </body>
+</html>
