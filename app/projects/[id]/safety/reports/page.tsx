@@ -18,12 +18,12 @@ export default async function SafetyReports({ params, searchParams }: { params: 
      WHERE f.project_id = $1 AND f.record_type = 'safety_report' ORDER BY f.taken_on DESC NULLS LAST, f.id DESC`, [p.id]);
   const base = `/projects/${p.id}/safety`;
   return (
-    <>
+    <div className="paged">
       <div className="page-head">
         <h1>Safety</h1><span className="muted">Incidents, near misses, inspections and toolbox talks</span>
         <div className="tabs"><Link href={base}>Ledger</Link><Link href={`${base}/reports`} className="on">Site safety reports</Link></div>
       </div>
-      <div className="main" style={{ maxWidth: 820 }}>
+      <div className="main">
         <Flash sp={sp} ok="Posted." />
         {canEdit && (
           <form action={uploadSafetyReports} className="card" style={{ marginBottom: 16 }}>
@@ -74,6 +74,6 @@ export default async function SafetyReports({ params, searchParams }: { params: 
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
