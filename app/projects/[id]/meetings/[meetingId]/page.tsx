@@ -11,7 +11,7 @@ import { Avatar, Badge, OptBadge, Flash, Hidden, type SP } from "@/app/ui/bits";
 
 type Meeting = { id: number; number: number; title: string; series: string | null; meeting_date: string; start_time: string | null; end_time: string | null; location: string | null; status: string; notes: string | null; creator: string | null };
 type Att = { id: number; user_id: number | null; name: string; company: string | null; present: boolean };
-type Item = { id: number; kind: "agenda" | "action"; topic: string; notes: string | null; assignee_id: number | null; assignee: string | null; due_date: string | null; done: boolean; carried: boolean };
+type Item = { id: number; kind: "agenda" | "action"; topic: string; notes: string | null; assignee_id: number | null; assignee: string | null; due_date: string | null; done: boolean; carried: boolean; from_no: number | null };
 
 export default async function MeetingPage({ params, searchParams }: { params: Promise<{ id: string; meetingId: string }>; searchParams: Promise<SP> }) {
   const { id, meetingId } = await params;
@@ -22,7 +22,7 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
   if (!m) notFound();
   const [atts, items, people] = await Promise.all([
     q<Att>("SELECT id, user_id, name, company, present FROM meeting_attendees WHERE meeting_id = $1 ORDER BY name", [m.id]),
-    q<Item>("SELECT i.id, i.kind, i.topic, i.notes, i.assignee_id, u.name AS assignee, i.due_date, i.done, i.carried FROM meeting_items i LEFT JOIN users u ON u.id = i.assignee_id WHERE i.meeting_id = $1 ORDER BY i.id", [m.id]),
+    q<Item>("SELECT i.id, i.kind, i.topic, i.notes, i.assignee_id, u.name AS assignee, i.due_date, i.done, i.carried, (SELECT x.number FROM meetings x WHERE x.id = i.carried_from) AS from_no FROM meeting_items i LEFT JOIN users u ON u.id = i.assignee_id WHERE i.meeting_id = $1 ORDER BY i.id", [m.id]),
     assignable(p.id)]);
   const base = `/projects/${p.id}/meetings`;
   const agenda = items.filter((i) => i.kind === "agenda"), actions = items.filter((i) => i.kind === "action");
@@ -43,7 +43,7 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
         <span className="muted">{dmy(m.meeting_date)}{m.start_time && ` · ${m.start_time}${m.end_time ? `–${m.end_time}` : ""}`}{m.location && ` · ${m.location}`}</span>
         {canEdit && (
           <div className="row" style={{ marginLeft: "auto" }}>
-            <form action={nextMeeting}><Hidden values={{ project_id: p.id, id: m.id }} /><button className="ghost" title="A week later, same people, open actions carried over">Create next meeting</button></form>
+            <form action={nextMeeting}><Hidden values={{ project_id: p.id, id: m.id }} /><button className="ghost" title="A week later, same people, unfinished items carried over">Create next meeting</button></form>
           </div>
         )}
       </div>
@@ -55,11 +55,22 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
               <h2>Agenda and minutes</h2>
               {agenda.length === 0 && <div className="muted">No agenda items yet.</div>}
               {agenda.map((i, n) => (
-                <div key={i.id} className="item">
-                  <div><b>{n + 1}. {i.topic}</b></div>
-                  {i.notes && <div style={{ whiteSpace: "pre-wrap" }}>{i.notes}</div>}
+                <div key={i.id} className={`item${i.done || i.carried ? " done" : ""}`}>
+                  <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+                    {canEdit ? (
+                      <form action={toggleItem}><Hidden values={{ project_id: p.id, id: m.id, item: i.id, kind: "agenda" }} /><button className="ghost sm" title={i.done ? "Concluded. Click to mark unfinished" : "Unfinished: it will be loaded into the next meeting. Click to mark concluded"} style={{ width: 28, padding: "3px 0", justifyContent: "center" }}>{i.done ? "✓" : "○"}</button></form>
+                    ) : <span>{i.done ? "✓" : "○"}</span>}
+                    <div className="grow">
+                      <div><b>{n + 1}. {i.topic}</b></div>
+                      <div className="muted small">
+                        {i.done ? "Concluded" : i.carried ? "Unfinished · carried to the next meeting" : "Unfinished · will be loaded into the next meeting"}
+                        {i.from_no != null && <> · carried from meeting #{i.from_no}</>}
+                      </div>
+                    </div>
+                  </div>
+                  {i.notes && <div style={{ whiteSpace: "pre-wrap", marginLeft: 38 }}>{i.notes}</div>}
                   {canEdit && (
-                    <details className="edit">
+                    <details className="edit" style={{ marginLeft: 38 }}>
                       <summary>Edit / take minutes</summary>
                       <form action={saveItem} className="stack">
                         <Hidden values={{ project_id: p.id, id: m.id, item: i.id, kind: "agenda" }} />
@@ -87,14 +98,15 @@ export default async function MeetingPage({ params, searchParams }: { params: Pr
                 <div key={i.id} className={`item${i.done || i.carried ? " done" : ""}`}>
                   <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
                     {canEdit ? (
-                      <form action={toggleItem}><Hidden values={{ project_id: p.id, id: m.id, item: i.id }} /><button className="ghost sm" title={i.done ? "Mark open" : "Mark done"} style={{ width: 28, padding: "3px 0", justifyContent: "center" }}>{i.done ? "✓" : "○"}</button></form>
+                      <form action={toggleItem}><Hidden values={{ project_id: p.id, id: m.id, item: i.id, kind: "action" }} /><button className="ghost sm" title={i.done ? "Done. Click to mark unfinished" : "Unfinished: it will be loaded into the next meeting. Click to mark done"} style={{ width: 28, padding: "3px 0", justifyContent: "center" }}>{i.done ? "✓" : "○"}</button></form>
                     ) : <span>{i.done ? "✓" : "○"}</span>}
                     <div className="grow">
                       <div className="topic">{i.topic}</div>
                       <div className="muted small">
                         {i.assignee ? <span className="ball"><Avatar name={i.assignee} />{i.assignee}</span> : "Unassigned"}
                         {i.due_date && <> · due <span className={!i.done && !i.carried && i.due_date < t0 ? "overdue" : ""}>{dmy(i.due_date)}</span></>}
-                        {i.carried && " · carried to the next meeting"}
+                        {i.carried && " · unfinished, carried to the next meeting"}
+                        {i.from_no != null && <> · carried from meeting #{i.from_no}</>}
                       </div>
                     </div>
                   </div>

@@ -1,11 +1,12 @@
 "use server";
 import { redirect } from "next/navigation";
-import { q } from "@/lib/db";
+import { q, q1 } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
 import { fail } from "@/lib/fail";
 import { s, id } from "@/lib/form";
 import { COMMON_TRADES } from "@/lib/controls";
 import { logActivity } from "@/lib/activity";
+import { purgeRecordData } from "@/lib/records";
 
 export async function saveTrade(fd: FormData) {
   const pid = id(fd, "project_id")!;
@@ -28,7 +29,9 @@ export async function saveTrade(fd: FormData) {
 export async function deleteTrade(fd: FormData) {
   const pid = id(fd, "project_id")!;
   await projectAction(pid, "edit");
-  await q("DELETE FROM trades WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]); // linked records keep working, they just lose the trade
+  const tid = id(fd, "id")!;
+  if (await q1("SELECT 1 FROM trades WHERE id = $1 AND project_id = $2", [tid, pid])) await purgeRecordData("trade", tid); // its documents and notes go with it
+  await q("DELETE FROM trades WHERE id = $1 AND project_id = $2", [tid, pid]); // linked records keep working, they just lose the trade
   redirect(`/projects/${pid}/trades?saved=1`);
 }
 

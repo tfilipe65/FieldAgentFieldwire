@@ -50,12 +50,24 @@ export function Attachments({ projectId, type, recordId, files, back, canEdit }:
           {files.map((f) => (
             <div key={f.id} style={{ display: "grid", gap: 4 }}>
               {f.mime.startsWith("image/") && <a href={`/files/${f.id}`} target="_blank"><img src={`/files/${f.id}`} alt={f.name} /></a>}
-              <span className="row" style={{ gap: 6 }}>
-                <a className="filechip" href={`/files/${f.id}?download=1`} title={`${f.original_name} · ${kb(f.bytes)}`}>📎 {f.original_name.length > 28 ? f.original_name.slice(0, 26) + "…" : f.original_name}</a>
-                {canEdit && (
-                  <form action={deleteRecordFile}><Hidden values={{ project_id: projectId, id: f.id, back }} /><ConfirmButton className="link muted small" message="Remove this attachment?">remove</ConfirmButton></form>
-                )}
-              </span>
+              {f.mime === "application/pdf" ? (
+                // a PDF opens in place, right under its name, so it can be read without leaving the page
+                <details className="pdfview">
+                  <summary className="filechip" title={`${f.original_name} · ${kb(f.bytes)}`}>📎 {f.original_name.length > 28 ? f.original_name.slice(0, 26) + "…" : f.original_name} <span className="muted small">view</span></summary>
+                  <iframe src={`/files/${f.id}`} title={f.original_name} loading="lazy" />
+                  <div className="row" style={{ gap: 8, marginTop: 4 }}>
+                    <a className="small" href={`/files/${f.id}`} target="_blank">Open in new tab</a>
+                    <a className="small" href={`/files/${f.id}?download=1`}>Download</a>
+                  </div>
+                </details>
+              ) : (
+                <span className="row" style={{ gap: 6 }}>
+                  <a className="filechip" href={`/files/${f.id}?download=1`} title={`${f.original_name} · ${kb(f.bytes)}`}>📎 {f.original_name.length > 28 ? f.original_name.slice(0, 26) + "…" : f.original_name}</a>
+                </span>
+              )}
+              {canEdit && (
+                <form action={deleteRecordFile}><Hidden values={{ project_id: projectId, id: f.id, back }} /><ConfirmButton className="link muted small" message="Remove this attachment?">remove</ConfirmButton></form>
+              )}
             </div>
           ))}
         </div>

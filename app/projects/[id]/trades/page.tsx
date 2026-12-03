@@ -55,7 +55,7 @@ export default async function Trades({ params, searchParams }: { params: Promise
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
-                  <td><b>{r.name}</b>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>inactive</span>}</td>
+                  <td><Link href={`${base}/${r.id}`}><b>{r.name}</b></Link>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>inactive</span>}</td>
                   <td>{r.company}</td>
                   <td className="small">{r.contact}{r.contact && (r.phone || r.email) && <br />}{r.phone}{r.phone && r.email && " · "}{r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}</td>
                   <td>{r.licence_no}</td>

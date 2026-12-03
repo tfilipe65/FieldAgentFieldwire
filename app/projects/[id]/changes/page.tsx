@@ -20,9 +20,11 @@ export default async function Changes({ params, searchParams }: { params: Promis
   const { p, canEdit } = await projectPage(id);
   const tab = sv(sp, "tab") === "orders" ? "orders" : "events";
   const trade = Number(sv(sp, "trade")) || 0, search = sv(sp, "q"), status = sv(sp, "status");
-  const conds = ["c.project_id = $1", tab === "orders" ? "c.status = 'approved'" : "c.status <> 'approved'"]; const args: unknown[] = [p.id];
+  // on the events tab the status filter can show any status, approved ones included; "all" shows every event
+  const conds = ["c.project_id = $1", tab === "orders" ? "c.status = 'approved'" : status ? "TRUE" : "c.status <> 'approved'"]; const args: unknown[] = [p.id];
   const add = (v: unknown) => { args.push(v); return `$${args.length}`; };
-  if (tab === "events" && status) conds.push(`c.status = ${add(status)}`);
+  if (tab === "events" && status === "all") conds.push("TRUE");
+  else if (tab === "events" && CHANGE_STATUSES.some((s) => s.key === status)) conds.push(`c.status = ${add(status)}`);
   else if (tab === "events") conds.push("c.status IN ('draft','pending')");
   if (trade) conds.push(`c.trade_id = ${add(trade)}`);
   if (search) { const x = add(`%${search}%`); conds.push(`(c.title ILIKE ${x} OR c.description ILIKE ${x})`); }
@@ -53,17 +55,19 @@ export default async function Changes({ params, searchParams }: { params: Promis
       <div className="main">
         <Flash sp={sp} ok="Done." />
         <div className="sum">
-          <div><span className="muted small">Approved change orders</span><b>{eur(tot("approved").amount)}</b><span className="muted small">{tot("approved").n} orders · {tot("approved").days} days</span></div>
-          <div><span className="muted small">Pending approval</span><b>{eur(tot("pending").amount)}</b><span className="muted small">{tot("pending").n} events</span></div>
-          <div><span className="muted small">Drafts</span><b>{eur(tot("draft").amount)}</b><span className="muted small">{tot("draft").n} events</span></div>
-          <div><span className="muted small">Rejected</span><b>{eur(tot("rejected").amount)}</b><span className="muted small">{tot("rejected").n} events</span></div>
+          <Link href={`${base}?tab=orders`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Approved change orders</span><b>{eur(tot("approved").amount)}</b><span className="muted small">{tot("approved").n} orders · {tot("approved").days} days</span></Link>
+          <Link href={`${base}?status=pending`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Pending approval</span><b>{eur(tot("pending").amount)}</b><span className="muted small">{tot("pending").n} events</span></Link>
+          <Link href={`${base}?status=draft`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Drafts</span><b>{eur(tot("draft").amount)}</b><span className="muted small">{tot("draft").n} events</span></Link>
+          <Link href={`${base}?status=rejected`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Rejected</span><b>{eur(tot("rejected").amount)}</b><span className="muted small">{tot("rejected").n} events</span></Link>
         </div>
         <AutoForm className="filters">
           <input type="hidden" name="tab" value={tab} />
           <input className="search" type="search" name="q" defaultValue={search} placeholder="Search changes" />
           {tab === "events" && (
             <select name="status" defaultValue={status}>
-              <option value="">Draft and pending</option>{CHANGE_STATUSES.filter((s) => s.key !== "approved").map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              <option value="">Needs action (draft and pending)</option>
+              {["pending", "approved", "rejected", "draft", "void"].map((k) => <option key={k} value={k}>{optOf(CHANGE_STATUSES, k).label}</option>)}
+              <option value="all">All statuses</option>
             </select>
           )}
           <select name="trade" defaultValue={trade || ""}><option value="">All trades</option>{trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>

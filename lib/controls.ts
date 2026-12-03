@@ -93,6 +93,7 @@ export const COMMON_TRADES = [
 export const eur = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("en-GB", { style: "currency", currency: "EUR" }));
 
 /** Websites to check the weather on and cite as the source of a weather record. */
+export const TRADE_DOC_CATEGORIES = ["Plans & drawings", "Quotes", "Contracts", "Invoices", "Insurance & licences", "Site photos", "Incident photos & reports", "Other"];
 export const WEATHER_SOURCES: { name: string; url: string }[] = [
   { name: "MSN Weather", url: "https://www.msn.com/pt-pt/meteorologia/previsao" },
   { name: "Meteoblue", url: "https://www.meteoblue.com/pt/tempo/semana" },

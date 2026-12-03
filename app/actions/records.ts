@@ -11,8 +11,9 @@ import { fail } from "@/lib/fail";
 import { s, id, safeBack, withParam } from "@/lib/form";
 import { addNote, type RecordType } from "@/lib/records";
 import { today } from "@/lib/fmt";
+import { TRADE_DOC_CATEGORIES } from "@/lib/controls";
 
-const TYPES: RecordType[] = ["rfi", "submittal", "change", "safety"];
+const TYPES: RecordType[] = ["rfi", "submittal", "change", "safety", "trade"];
 const MAX = 25 * 1024 * 1024;
 
 function recType(fd: FormData): RecordType {
@@ -45,6 +46,8 @@ export async function uploadRecordFiles(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const type = recType(fd);
   const back = safeBack(s(fd, "back"), `/projects/${pid}`);
+  // a subcontractor's documents are filed under a category (plans, quotes, invoices...)
+  const folder = type === "trade" && TRADE_DOC_CATEGORIES.includes(s(fd, "category") ?? "") ? s(fd, "category") : null;
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
   if (files.length === 0) fail(back, "Choose at least one file");
   fs.mkdirSync(filesDir(), { recursive: true });
@@ -55,9 +58,9 @@ export async function uploadRecordFiles(fd: FormData) {
     fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));
     const mime = f.type || "application/octet-stream";
     await q(
-      `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, taken_on, uploaded_by, record_type, record_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [pid, mime.startsWith("image/") ? "photo" : "file", f.name.replace(/\.[^.]+$/, ""), f.name, stored, mime, f.size, today(), u.uid, type, rid]);
+      `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, taken_on, uploaded_by, record_type, record_id, folder)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [pid, mime.startsWith("image/") ? "photo" : "file", f.name.replace(/\.[^.]+$/, ""), f.name, stored, mime, f.size, today(), u.uid, type, rid, folder]);
   }
   redirect(withParam(back, "saved", "1"));
 }

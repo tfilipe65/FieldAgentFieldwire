@@ -14,7 +14,33 @@ use std::{
 };
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
-const APP_TITLE: &str = "FieldAgentFieldwire";
+// The name is already at the top of the side menu, so the title bar shows no text.
+const APP_TITLE: &str = "";
+
+/// Paints the title bar the same navy as the side menu (Windows 11; older Windows keeps its normal bar).
+#[cfg(windows)]
+fn colour_title_bar(window: &tauri::WebviewWindow) {
+  use std::ffi::c_void;
+  use windows::Win32::{
+    Foundation::{COLORREF, HWND},
+    Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute},
+  };
+  let Ok(hwnd) = window.hwnd() else { return };
+  let hwnd = HWND(hwnd.0);
+  // COLORREF is 0x00BBGGRR: #14263a is the side menu, white for the buttons
+  let navy = COLORREF(0x14 | (0x26 << 8) | (0x3a << 16));
+  let white = COLORREF(0x00ff_ffff);
+  let dark: u32 = 1;
+  unsafe {
+    let set = |attr, v: *const c_void, size: usize| {
+      let _ = DwmSetWindowAttribute(hwnd, attr, v, size as u32);
+    };
+    set(DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const u32 as *const c_void, std::mem::size_of::<u32>());
+    set(DWMWA_CAPTION_COLOR, &navy as *const COLORREF as *const c_void, std::mem::size_of::<COLORREF>());
+    set(DWMWA_BORDER_COLOR, &navy as *const COLORREF as *const c_void, std::mem::size_of::<COLORREF>());
+    set(DWMWA_TEXT_COLOR, &white as *const COLORREF as *const c_void, std::mem::size_of::<COLORREF>());
+  }
+}
 
 struct Server(Mutex<Option<Child>>);
 
@@ -129,6 +155,8 @@ pub fn run() {
         .center()
         .maximized(true)
         .build()?;
+      #[cfg(windows)]
+      colour_title_bar(&window);
 
       if !cfg!(debug_assertions) {
         let handle = app.handle().clone();

@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { q, q1, tx } from "@/lib/db";
+import { q, q1, tx, type Tx } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
 import { fail } from "@/lib/fail";
 import { s, id } from "@/lib/form";
@@ -9,6 +9,17 @@ import { MEETING_STATUSES } from "@/lib/controls";
 import { iso } from "@/lib/fmt";
 
 const here = (pid: number, mid: number) => `/projects/${pid}/meetings/${mid}`;
+
+/** Loads every unfinished agenda item and action of the earlier meetings in the same series into a new meeting, and marks the originals as carried so they are not loaded twice. */
+async function carryUnfinished(c: Tx, pid: number, newId: number, series: string | null, date: string, number: number) {
+  await c.query(
+    `WITH src AS (
+       UPDATE meeting_items i SET carried = true FROM meetings m
+       WHERE m.id = i.meeting_id AND m.project_id = $2 AND m.series IS NOT DISTINCT FROM $3::text AND (m.meeting_date, m.number) < ($4::date, $5::int) AND NOT i.done AND NOT i.carried
+       RETURNING i.id, i.meeting_id, i.kind, i.topic, i.notes, i.assignee_id, i.due_date)
+     INSERT INTO meeting_items (meeting_id, kind, topic, notes, assignee_id, due_date, carried_from)
+     SELECT $1, kind, topic, notes, assignee_id, due_date, meeting_id FROM src ORDER BY meeting_id, id`, [newId, pid, series, date, number]);
+}
 
 export async function createMeeting(fd: FormData) {
   const pid = id(fd, "project_id")!;
@@ -20,6 +31,7 @@ export async function createMeeting(fd: FormData) {
     const m = (await c.query<{ id: number }>(
       `INSERT INTO meetings (project_id, number, title, series, meeting_date, start_time, end_time, location, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       [pid, num, title, s(fd, "series"), date, s(fd, "start_time"), s(fd, "end_time"), s(fd, "location"), u.uid])).rows[0].id;
+    await carryUnfinished(c, pid, m, s(fd, "series"), date, num);
     // invite the whole project team by default; names can be removed on the meeting page
     if (fd.get("invite_team")) {
       await c.query(
@@ -113,7 +125,7 @@ export async function toggleItem(fd: FormData) {
   await projectAction(pid, "edit");
   await owns(pid, mid);
   await q("UPDATE meeting_items SET done = NOT done WHERE id = $1 AND meeting_id = $2", [id(fd, "item"), mid]);
-  redirect(`${here(pid, mid)}#action`);
+  redirect(`${here(pid, mid)}#${s(fd, "kind") === "agenda" ? "agenda" : "action"}`);
 }
 
 export async function deleteItem(fd: FormData) {
@@ -124,7 +136,7 @@ export async function deleteItem(fd: FormData) {
   redirect(`${here(pid, mid)}#${s(fd, "kind") === "action" ? "action" : "agenda"}`);
 }
 
-/** "Next meeting": a week later, same series, place and invitees; open actions are carried over. */
+/** "Next meeting": a week later, same series, place and invitees; unfinished items are carried over. */
 export async function nextMeeting(fd: FormData) {
   const pid = id(fd, "project_id")!, mid = id(fd, "id")!;
   const { u } = await projectAction(pid, "edit");
@@ -139,10 +151,7 @@ export async function nextMeeting(fd: FormData) {
       `INSERT INTO meetings (project_id, number, title, series, meeting_date, start_time, end_time, location, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
       [pid, num, m.title.replace(/(\d+)\s*$/, (x) => String(Number(x) + 1)), m.series, iso(d), m.start_time, m.end_time, m.location, u.uid])).rows[0].id;
     await c.query("INSERT INTO meeting_attendees (meeting_id, user_id, name, company) SELECT $1, user_id, name, company FROM meeting_attendees WHERE meeting_id = $2", [x, mid]);
-    await c.query(
-      `INSERT INTO meeting_items (meeting_id, kind, topic, notes, assignee_id, due_date)
-       SELECT $1, 'action', topic, notes, assignee_id, due_date FROM meeting_items WHERE meeting_id = $2 AND kind = 'action' AND NOT done AND NOT carried`, [x, mid]);
-    await c.query("UPDATE meeting_items SET carried = true WHERE meeting_id = $1 AND kind = 'action' AND NOT done", [mid]);
+    await carryUnfinished(c, pid, x, m.series, iso(d), num);
     return x;
   });
   await logActivity(pid, "meeting", nid, u.uid, "scheduled meeting", m.title);

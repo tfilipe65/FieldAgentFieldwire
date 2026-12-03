@@ -116,6 +116,20 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
               <Thread projectId={p.id} type="change" recordId={c.id} notes={notes} back={here} uid={u.uid} isAdmin={isAdmin} /></div>
           </div>
           <div className="stack">
+            {canEdit && (
+              <div className="card">
+                <h2>Status</h2>
+                <form action={setChangeStatus} className="stack">
+                  <Hidden values={{ project_id: p.id, id: c.id }} />
+                  <select name="status" defaultValue={c.status} aria-label="Status">
+                    {CHANGE_STATUSES.map((o) => <option key={o.key} value={o.key} disabled={!isAdmin && (o.key === "approved" || o.key === "rejected")}>{o.label}{!isAdmin && (o.key === "approved" || o.key === "rejected") ? " (project admin only)" : ""}</option>)}
+                  </select>
+                  <input name="body" placeholder="Reason or comment (optional)" />
+                  <div><button className="ghost">Update status</button></div>
+                  <div className="muted small">Approving makes it a numbered change order and locks it; reopen it as a draft to edit.</div>
+                </form>
+              </div>
+            )}
             <div className="card">
               <h2>At a glance</h2>
               <dl className="kv">

@@ -5,7 +5,7 @@ import { q, type Tx } from "./db";
 import { filesDir } from "./data-dir";
 import { logActivity } from "./activity";
 
-export type RecordType = "rfi" | "submittal" | "change" | "safety";
+export type RecordType = "rfi" | "submittal" | "change" | "safety" | "trade";
 export type TradeOpt = { id: number; name: string; company: string | null; label: string; active: boolean };
 export type Note = { id: number; kind: "comment" | "official" | "event"; body: string; created_at: string; user_id: number | null; by: string | null };
 
