@@ -5,14 +5,25 @@ import { Icon } from "@/app/ui/Icon";
 
 const ITEMS = [
   { path: "", label: "Overview", icon: "overview" },
+  { head: "Field" },
   { path: "/plans", label: "Plans", icon: "plans" },
   { path: "/tasks", label: "Tasks", icon: "tasks" },
   { path: "/photos", label: "Photos", icon: "photos" },
   { path: "/files", label: "Files", icon: "files" },
   { path: "/forms", label: "Forms", icon: "forms" },
+  { head: "Project controls" },
+  { path: "/milestones", label: "Milestones", icon: "milestones" },
+  { path: "/rfis", label: "RFIs", icon: "rfis" },
+  { path: "/submittals", label: "Submittals", icon: "submittals" },
+  { path: "/changes", label: "Changes", icon: "changes" },
+  { path: "/meetings", label: "Meetings", icon: "meetings" },
+  { path: "/trades", label: "Trades", icon: "trades" },
+  { head: "Site log" },
+  { path: "/safety", label: "Safety", icon: "safety" },
+  { path: "/weather", label: "Weather", icon: "weather" },
+  { sep: true },
   { path: "/messages", label: "Messages", icon: "messages" },
   { path: "/reports", label: "Reports", icon: "reports" },
-  { sep: true },
   { path: "/team", label: "Team", icon: "team" },
   { path: "/settings", label: "Settings", icon: "settings", admin: true },
 ] as const;
@@ -25,6 +36,7 @@ export function SideNav({ base, isAdmin }: { base: string; isAdmin: boolean }) {
       <div className="sep" />
       {ITEMS.map((it, i) => {
         if ("sep" in it) return <div key={i} className="sep" />;
+        if ("head" in it) return <div key={i} className="nav-head">{it.head}</div>;
         if ("admin" in it && it.admin && !isAdmin) return null;
         const href = base + it.path;
         const on = it.path === "" ? pathname === base : pathname.startsWith(href);

@@ -1,3 +1,4 @@
+import { optOf, type Opt } from "@/lib/controls";
 import { statusOf } from "@/lib/status";
 import { initials } from "@/lib/fmt";
 
@@ -25,4 +26,14 @@ export function href(base: string, sp: SP, change: Record<string, string | null>
   for (const [k, v] of Object.entries(change)) { if (v === null || v === "") p.delete(k); else p.set(k, v); }
   const s = p.toString();
   return s ? `${base}?${s}` : base;
+}
+
+/** A coloured pill for any status from lib/controls.ts. */
+export function Badge({ label, color }: { label: string; color: string }) {
+  return <span className="status" style={{ borderColor: color, color }}><i style={{ background: color }} />{label}</span>;
+}
+/** A status pill looked up from one of the option lists in lib/controls.ts. */
+export function OptBadge({ list, k }: { list: readonly Opt[]; k: string | null | undefined }) {
+  const o = optOf(list, k);
+  return <Badge label={o.label} color={o.color} />;
 }

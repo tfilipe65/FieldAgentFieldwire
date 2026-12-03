@@ -9,6 +9,14 @@ const P: Record<string, string> = {
   messages: "M4 5h16v11H9l-5 4z",
   team: "M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3 3-5 6-5s6 2 6 5M14 15c3 0 8 1 8 5",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-2-4-2 1-2-2 1-2-4-1-1 2h-2L8 3 4 4l1 2-2 2-2-1-1 4 2 1v2l-2 1 1 4 2-1 2 2-1 2 4 1 1-2h2l1 2 4-1-1-2 2-2 2 1 1-4-2-1z",
+  milestones: "M12 3l9 9-9 9-9-9z",
+  rfis: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17v.01",
+  submittals: "M9 4h6v3H9zM7 5H5v16h14V5h-2M9 14l2 2 4-4",
+  changes: "M4 8h14l-3-3M20 16H6l3 3",
+  meetings: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h3",
+  safety: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4",
+  weather: "M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1A4.5 4.5 0 0 1 17 18z",
+  trades: "M14.7 6.3a4 4 0 0 0-5 5L3 18l3 3 6.7-6.7a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z",
   back: "M15 5l-7 7 7 7",
 };
 export function Icon({ name }: { name: keyof typeof P | string }) {

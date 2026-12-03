@@ -15,10 +15,10 @@ export default async function Files({ params, searchParams }: { params: Promise<
   const folder = sv(sp, "folder");
   const edit = Number(sv(sp, "edit")) || null;
   const folders = await q<{ folder: string; n: number }>(
-    "SELECT folder, count(*)::int AS n FROM files WHERE project_id = $1 AND kind = 'file' AND task_id IS NULL AND folder IS NOT NULL GROUP BY folder ORDER BY folder", [p.id]);
+    "SELECT folder, count(*)::int AS n FROM files WHERE project_id = $1 AND kind = 'file' AND task_id IS NULL AND record_type IS NULL AND folder IS NOT NULL GROUP BY folder ORDER BY folder", [p.id]);
   const rows = await q<FileItem>(
     `SELECT f.id, f.name, f.original_name, f.folder, f.mime, f.bytes, f.uploaded_at, u.name AS by FROM files f LEFT JOIN users u ON u.id = f.uploaded_by
-     WHERE f.project_id = $1 AND f.kind = 'file' AND f.task_id IS NULL ${folder ? "AND f.folder = $2" : ""} ORDER BY f.uploaded_at DESC`, folder ? [p.id, folder] : [p.id]);
+     WHERE f.project_id = $1 AND f.kind = 'file' AND f.task_id IS NULL AND f.record_type IS NULL ${folder ? "AND f.folder = $2" : ""} ORDER BY f.uploaded_at DESC`, folder ? [p.id, folder] : [p.id]);
   const base = `/projects/${p.id}/files`;
   const back = folder ? `${base}?folder=${encodeURIComponent(folder)}` : base;
   return (

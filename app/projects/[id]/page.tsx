@@ -4,6 +4,9 @@ import { q } from "@/lib/db";
 import { STATUSES } from "@/lib/status";
 import { ago, today } from "@/lib/fmt";
 import { Avatar } from "@/app/ui/bits";
+import { CHANGE_AMOUNT } from "@/lib/records";
+import { dmy } from "@/lib/fmt";
+import { eur, optOf, WEATHER } from "@/lib/controls";
 
 export default async function Overview({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -26,8 +29,20 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
     `SELECT s.id, s.number, s.title, v.file_id, f.mime, (SELECT count(*)::int FROM tasks t WHERE t.sheet_id = s.id AND t.status IN ('p1','p2','p3')) AS pins
      FROM plan_sheets s JOIN plan_versions v ON v.sheet_id = s.id AND v.version_no = (SELECT MAX(version_no) FROM plan_versions WHERE sheet_id = s.id)
      JOIN files f ON f.id = v.file_id WHERE s.project_id = $1 ORDER BY s.number LIMIT 4`, [p.id]);
+  const ctl = (await q<{ rfis: number; rfis_late: number; subs: number; subs_late: number; pending: number; approved: number; safety: number }>(
+    `SELECT (SELECT count(*)::int FROM rfis WHERE project_id = $1 AND status = 'open') AS rfis,
+       (SELECT count(*)::int FROM rfis WHERE project_id = $1 AND status = 'open' AND answered_at IS NULL AND due_date < $2) AS rfis_late,
+       (SELECT count(*)::int FROM submittals WHERE project_id = $1 AND status IN ('open','in_review','revise')) AS subs,
+       (SELECT count(*)::int FROM submittals WHERE project_id = $1 AND status IN ('open','in_review','revise') AND due_date < $2) AS subs_late,
+       (SELECT count(*)::int FROM changes WHERE project_id = $1 AND status = 'pending') AS pending,
+       (SELECT COALESCE(SUM(${CHANGE_AMOUNT}),0) FROM changes c WHERE c.project_id = $1 AND c.status = 'approved') AS approved,
+       (SELECT count(*)::int FROM safety_entries WHERE project_id = $1 AND status = 'open') AS safety`, [p.id, today()]))[0];
+  const nextMs = (await q<{ name: string; due_date: string; color: string }>("SELECT name, due_date, color FROM milestones WHERE project_id = $1 AND completed_on IS NULL ORDER BY due_date LIMIT 1", [p.id]))[0];
+  const wx = (await q<{ log_date: string; conditions: string; temp_high: number | null; work_impact: string }>("SELECT log_date, conditions, temp_high, work_impact FROM weather_log WHERE project_id = $1 ORDER BY log_date DESC LIMIT 1", [p.id]))[0];
   const maxCat = Math.max(1, ...byCat.map((c) => c.n)), maxWho = Math.max(1, ...byWho.map((c) => c.n));
+  const SECTION: Record<string, string> = { rfi: "rfis", submittal: "submittals", change: "changes", meeting: "meetings", milestone: "milestones", safety: "safety", trade: "trades" };
   const link = (e: { entity: string; entity_id: number | null }) =>
+    SECTION[e.entity] ? (["milestone", "safety", "trade"].includes(e.entity) ? `${base}/${SECTION[e.entity]}` : e.entity_id ? `${base}/${SECTION[e.entity]}/${e.entity_id}` : null) :
     e.entity === "task" && e.entity_id ? `${base}/tasks/${e.entity_id}` : e.entity === "plan" && e.entity_id ? `${base}/plans/${e.entity_id}` : e.entity === "form" && e.entity_id ? `${base}/forms/${e.entity_id}` : null;
 
   return (
@@ -46,6 +61,20 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           <Link href={`${base}/tasks?due=overdue`} className="kpi" style={{ "--c": "#d6343a", textDecoration: "none" } as React.CSSProperties}>
             <span className="muted small">Overdue</span><b className={overdue ? "overdue" : ""}>{overdue}</b>
           </Link>
+        </div>
+        <div className="kpis">
+          <Link href={`${base}/milestones`} className="kpi" style={{ "--c": nextMs?.color ?? "#8e4ec6", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Next milestone</span><b style={{ fontSize: 16 }}>{nextMs ? nextMs.name : "—"}</b><span className={`small ${nextMs && nextMs.due_date < today() ? "overdue" : "muted"}`}>{nextMs ? dmy(nextMs.due_date) : "none set"}</span></Link>
+          <Link href={`${base}/rfis`} className="kpi" style={{ "--c": "#2f80ed", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Open RFIs</span><b>{ctl.rfis}</b><span className={`small ${ctl.rfis_late ? "overdue" : "muted"}`}>{ctl.rfis_late ? `${ctl.rfis_late} overdue` : "none overdue"}</span></Link>
+          <Link href={`${base}/submittals`} className="kpi" style={{ "--c": "#f5a524", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Submittals in review</span><b>{ctl.subs}</b><span className={`small ${ctl.subs_late ? "overdue" : "muted"}`}>{ctl.subs_late ? `${ctl.subs_late} overdue` : "none overdue"}</span></Link>
+          <Link href={`${base}/changes`} className="kpi" style={{ "--c": "#e8801f", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Changes pending</span><b>{ctl.pending}</b><span className="muted small">{eur(ctl.approved)} approved</span></Link>
+          <Link href={`${base}/safety`} className="kpi" style={{ "--c": "#e5484d", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Open safety items</span><b>{ctl.safety}</b></Link>
+          <Link href={`${base}/weather`} className="kpi" style={{ "--c": "#4f8fd8", textDecoration: "none" } as React.CSSProperties}>
+            <span className="muted small">Last weather entry</span><b style={{ fontSize: 18 }}>{wx ? `${WEATHER.find((w) => w.key === wx.conditions)?.icon ?? ""} ${optOf(WEATHER, wx.conditions).label}` : "—"}</b><span className="muted small">{wx ? `${dmy(wx.log_date)}${wx.temp_high != null ? ` · ${wx.temp_high}°` : ""}` : "not logged yet"}</span></Link>
         </div>
         {total === 0 && <div className="empty" style={{ marginBottom: 14 }}>No tasks yet. Open <Link href={`${base}/plans`}>Plans</Link> to drop a pin, or <Link href={`${base}/tasks?new=1`}>create a task</Link>.</div>}
         <div className="grid c2">

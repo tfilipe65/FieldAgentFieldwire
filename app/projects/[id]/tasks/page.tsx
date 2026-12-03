@@ -6,6 +6,8 @@ import { dmy, iso, today } from "@/lib/fmt";
 import { createTask } from "@/app/actions/tasks";
 import { AutoForm } from "@/app/ui/AutoForm";
 import { Flash, Hidden, StatusBadge, href, sv, type SP } from "@/app/ui/bits";
+import { GanttChart, type GanttMark } from "@/app/ui/Gantt";
+import { q } from "@/lib/db";
 import { Board } from "./Board";
 import { TaskFields } from "./TaskFields";
 
@@ -22,6 +24,10 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
     taskRows(where, args, view === "gantt" ? "COALESCE(t.start_date, t.end_date), t.number" : "t.number DESC"),
     categories(p.id), locations(p.id), assignable(p.id), tagsOf(p.id)]);
   const base = `/projects/${p.id}/tasks`;
+  const marks: GanttMark[] = view === "gantt"
+    ? (await q<{ id: number; name: string; due_date: string; completed_on: string | null; color: string }>("SELECT id, name, due_date, completed_on, color FROM milestones WHERE project_id = $1 ORDER BY due_date", [p.id]))
+        .map((m) => ({ key: String(m.id), date: m.due_date, color: m.color, name: m.name, done: !!m.completed_on }))
+    : [];
   const locPath = new Map(locs.map((l) => [l.id, l.path]));
   const t0 = today();
   const late = (r: TaskRow) => !!r.end_date && r.end_date < t0 && ["p1", "p2", "p3"].includes(r.status);
@@ -95,7 +101,14 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
         )}
 
         {view === "calendar" && <Calendar rows={rows} base={base} sp={sp} />}
-        {view === "gantt" && <Gantt rows={rows} base={base} />}
+        {view === "gantt" && (
+          <GanttChart head="Task" marks={marks} addMilestoneHref={canEdit ? `/projects/${p.id}/milestones?new=1` : undefined}
+            empty="Give tasks a start and due date and they appear here. Milestones show up too."
+            rows={rows.filter((r) => r.start_date || r.end_date).map((r) => ({
+              key: String(r.id), start: r.start_date, end: r.end_date, color: statusOf(r.status).color,
+              label: <Link href={`${base}/${r.id}`} style={{ textDecoration: "none" }}><span className="muted">#{r.number}</span> {r.title}</Link>,
+            }))} />
+        )}
       </div>
 
       {canEdit && sp.new === "1" && (
@@ -145,47 +158,6 @@ function Calendar({ rows, base, sp }: { rows: TaskRow[]; base: string; sp: SP })
                 <Link key={r.id} href={`${base}/${r.id}`} className="ev" style={{ "--c": statusOf(r.status).color } as React.CSSProperties} title={r.title}>#{r.number} {r.title}</Link>
               ))}
               {list.length > 4 && <span className="muted small">+{list.length - 4} more</span>}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function Gantt({ rows, base }: { rows: TaskRow[]; base: string }) {
-  const dated = rows.filter((r) => r.start_date || r.end_date);
-  if (dated.length === 0) return <div className="empty">Give tasks a start and due date and they appear here.</div>;
-  const DAY = 26, LABEL = 280;
-  const d2n = (s: string) => Math.round(new Date(s + "T00:00:00").getTime() / 86400000);
-  const lo = Math.min(...dated.map((r) => d2n((r.start_date ?? r.end_date)!)), d2n(today())) - 2;
-  const hi = Math.max(...dated.map((r) => d2n((r.end_date ?? r.start_date)!)), d2n(today())) + 4;
-  const span = hi - lo + 1;
-  const cols = `${LABEL}px ${span * DAY}px`;
-  const weeks: { label: string; at: number }[] = [];
-  for (let n = lo; n <= hi; n++) {
-    const dd = new Date(n * 86400000 + new Date().getTimezoneOffset() * 60000);
-    if (dd.getDay() === 1 || n === lo) weeks.push({ label: dd.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }), at: n - lo });
-  }
-  const todayX = (d2n(today()) - lo) * DAY + DAY / 2;
-  return (
-    <div className="gantt">
-      <div style={{ minWidth: LABEL + span * DAY }}>
-        <div className="grow-row head" style={{ gridTemplateColumns: cols }}>
-          <div className="lab head">Task</div>
-          <div className="track" style={{ backgroundSize: `${DAY}px 100%`, height: 30 }}>
-            {weeks.map((w) => <span key={w.at} style={{ position: "absolute", left: w.at * DAY + 3, top: 8 }}>{w.label}</span>)}
-          </div>
-        </div>
-        {dated.map((r) => {
-          const s = d2n((r.start_date ?? r.end_date)!), e = d2n((r.end_date ?? r.start_date)!);
-          return (
-            <div key={r.id} className="grow-row" style={{ gridTemplateColumns: cols }}>
-              <div className="lab"><Link href={`${base}/${r.id}`} style={{ textDecoration: "none" }}><span className="muted">#{r.number}</span> {r.title}</Link></div>
-              <div className="track" style={{ backgroundSize: `${DAY}px 100%` }}>
-                <div className="todayline" style={{ left: todayX }} />
-                <div className="bar" style={{ left: (s - lo) * DAY + 2, width: Math.max(1, e - s + 1) * DAY - 4, "--c": statusOf(r.status).color } as React.CSSProperties} title={`${dmy(r.start_date)} → ${dmy(r.end_date)}`} />
-              </div>
             </div>
           );
         })}
