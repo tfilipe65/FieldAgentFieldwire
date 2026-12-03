@@ -95,9 +95,6 @@ export const eur = (n: number | null | undefined) => (n == null ? "—" : n.toLo
 /** Websites to check the weather on and cite as the source of a weather record. */
 export const WEATHER_SOURCES: { name: string; url: string }[] = [
   { name: "MSN Weather", url: "https://www.msn.com/pt-pt/meteorologia/previsao" },
-  { name: "IPMA (official, Portugal)", url: "https://www.ipma.pt/pt/otempo/prev.localidade.hora/" },
-  { name: "Windy", url: "https://www.windy.com/" },
-  { name: "AccuWeather", url: "https://www.accuweather.com/pt/pt/portugal-weather" },
   { name: "Meteoblue", url: "https://www.meteoblue.com/pt/tempo/semana" },
 ];
 /** A source text becomes a link when it is a known site name or itself a web address. */

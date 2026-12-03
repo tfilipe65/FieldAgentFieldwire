@@ -69,11 +69,11 @@ export async function saveWeather(fd: FormData) {
   const impact = IMPACTS.some((x) => x.key === s(fd, "work_impact")) ? s(fd, "work_impact")! : "none";
   const hours = Math.min(24, Math.max(0, n(fd, "hours_lost") ?? 0));
   await q(
-    `INSERT INTO weather_log (project_id, log_date, conditions, temp_high, temp_low, wind_kph, rain_mm, work_impact, hours_lost, notes, recorded_by, source)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+    `INSERT INTO weather_log (project_id, log_date, conditions, temp_high, temp_low, wind_kph, rain_mm, work_impact, hours_lost, notes, recorded_by, source, source_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      ON CONFLICT (project_id, log_date) DO UPDATE SET conditions = excluded.conditions, temp_high = excluded.temp_high, temp_low = excluded.temp_low, wind_kph = excluded.wind_kph,
-       rain_mm = excluded.rain_mm, work_impact = excluded.work_impact, hours_lost = excluded.hours_lost, notes = excluded.notes, recorded_by = excluded.recorded_by, source = excluded.source`,
-    [pid, date, cond, n(fd, "temp_high"), n(fd, "temp_low"), n(fd, "wind_kph"), n(fd, "rain_mm"), impact, impact === "none" ? 0 : hours, s(fd, "notes"), u.uid, s(fd, "source")]);
+       rain_mm = excluded.rain_mm, work_impact = excluded.work_impact, hours_lost = excluded.hours_lost, notes = excluded.notes, recorded_by = excluded.recorded_by, source = excluded.source, source_url = excluded.source_url`,
+    [pid, date, cond, n(fd, "temp_high"), n(fd, "temp_low"), n(fd, "wind_kph"), n(fd, "rain_mm"), impact, impact === "none" ? 0 : hours, s(fd, "notes"), u.uid, s(fd, "source"), /^https?:\/\//i.test(s(fd, "source_url") ?? "") ? s(fd, "source_url") : null]);
   redirect(`/projects/${pid}/weather?m=${date.slice(0, 7)}&saved=1`);
 }
 

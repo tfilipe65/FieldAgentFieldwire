@@ -6,8 +6,9 @@ import { IMPACTS, WEATHER, WEATHER_SOURCES, optOf, sourceUrl } from "@/lib/contr
 import { deleteWeather, saveWeather } from "@/app/actions/site-log";
 import { Badge, OptBadge, Flash, Hidden, sv, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
+import { DateField } from "./DateField";
 
-type Row = { id: number; log_date: string; conditions: string; temp_high: number | null; temp_low: number | null; wind_kph: number | null; rain_mm: number | null; work_impact: string; hours_lost: number; notes: string | null; source: string | null; by: string | null };
+type Row = { id: number; log_date: string; conditions: string; temp_high: number | null; temp_low: number | null; wind_kph: number | null; rain_mm: number | null; work_impact: string; hours_lost: number; notes: string | null; source: string | null; source_url: string | null; by: string | null };
 
 export default async function Weather({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -18,7 +19,7 @@ export default async function Weather({ params, searchParams }: { params: Promis
   const prev = iso(new Date(y, mo - 2, 1)).slice(0, 7), next = iso(new Date(y, mo, 1)).slice(0, 7);
   const from = `${m}-01`, to = iso(new Date(y, mo, 1));
   const rows = await q<Row>(
-    `SELECT w.id, w.log_date, w.conditions, w.temp_high, w.temp_low, w.wind_kph, w.rain_mm, w.work_impact, w.hours_lost, w.notes, w.source, u.name AS by
+    `SELECT w.id, w.log_date, w.conditions, w.temp_high, w.temp_low, w.wind_kph, w.rain_mm, w.work_impact, w.hours_lost, w.notes, w.source, w.source_url, u.name AS by
      FROM weather_log w LEFT JOIN users u ON u.id = w.recorded_by WHERE w.project_id = $1 AND w.log_date >= $2 AND w.log_date < $3 ORDER BY w.log_date DESC`, [p.id, from, to]);
   const tot = (await q<{ days: number; rain_days: number; rain: number; stopped: number; delayed: number; hours: number }>(
     `SELECT count(*)::int AS days, count(*) FILTER (WHERE rain_mm > 0.2)::int AS rain_days, COALESCE(SUM(rain_mm),0) AS rain,
@@ -57,11 +58,11 @@ export default async function Weather({ params, searchParams }: { params: Promis
         </div>
 
         {canEdit && (
-          <form action={saveWeather} className="card" id="entry" style={{ marginBottom: 16 }}>
+          <form key={dateSel} action={saveWeather} className="card" id="entry" style={{ marginBottom: 16 }}>
             <Hidden values={{ project_id: p.id }} />
             <h2>{cur ? `Update ${dmy(dateSel)}` : dateSel === today() ? "Log today" : `Log ${dmy(dateSel)}`}</h2>
             <div className="fields">
-              <label className="f"><span>Date</span><input type="date" name="log_date" defaultValue={dateSel} required /></label>
+              <label className="f"><span>Date</span><DateField base={base} value={dateSel} /></label>
               <label className="f"><span>Conditions</span>
                 <select name="conditions" defaultValue={cur?.conditions ?? "sunny"}>{WEATHER.map((w) => <option key={w.key} value={w.key}>{w.icon} {w.label}</option>)}</select></label>
               <label className="f"><span>High (°C)</span><input name="temp_high" inputMode="decimal" defaultValue={cur?.temp_high ?? ""} /></label>
@@ -74,6 +75,8 @@ export default async function Weather({ params, searchParams }: { params: Promis
               <label className="f wide"><span>Source (website used)</span>
                 <input name="source" list="wx-sources" defaultValue={cur ? (cur.source ?? "") : lastSource} placeholder="MSN Weather, or paste a web address" />
                 <datalist id="wx-sources">{WEATHER_SOURCES.map((w) => <option key={w.name} value={w.name} />)}</datalist></label>
+              <label className="f wide"><span>Link to the page used (optional)</span>
+                <input name="source_url" type="url" defaultValue={cur?.source_url ?? ""} placeholder="https://www.meteoblue.com/pt/tempo/..." /></label>
               <label className="f wide"><span>Notes</span><input name="notes" defaultValue={cur?.notes ?? ""} placeholder="Concrete pour postponed, site closed from 14:00" /></label>
             </div>
             <div className="row" style={{ marginTop: 12 }}><button>{cur ? "Update day" : "Save day"}</button>{cur && <Link className="btn ghost" href={base}>New entry</Link>}
@@ -113,7 +116,7 @@ export default async function Weather({ params, searchParams }: { params: Promis
                     <td className="n">{fmt(r.temp_high, "°")}</td><td className="n">{fmt(r.temp_low, "°")}</td><td className="n">{fmt(r.wind_kph, " km/h")}</td><td className="n">{fmt(r.rain_mm, " mm")}</td>
                     <td>{r.work_impact !== "none" ? <OptBadge list={IMPACTS} k={r.work_impact} /> : <span className="muted">—</span>}</td>
                     <td className="n">{r.hours_lost > 0 ? n1(r.hours_lost) : ""}</td>
-                    <td className="small">{r.source ? (sourceUrl(r.source) ? <a href={sourceUrl(r.source)!} target="_blank" rel="noreferrer">{r.source.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 28)} ↗</a> : r.source) : <span className="muted">—</span>}</td>
+                    <td className="small">{r.source ? ((r.source_url ?? sourceUrl(r.source)) ? <a href={(r.source_url ?? sourceUrl(r.source))!} target="_blank" rel="noreferrer">{r.source.replace(/^https?:\/\/(www\.)?/i, "").slice(0, 28)} ↗</a> : r.source) : <span className="muted">—</span>}</td>
                     <td className="small">{r.notes}</td><td className="small">{r.by}</td>
                     <td className="n" style={{ whiteSpace: "nowrap" }}>
                       {canEdit && (
