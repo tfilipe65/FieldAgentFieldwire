@@ -11,6 +11,7 @@ import { s, n, id, ids, safeBack, withParam } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { statusOf } from "@/lib/status";
 import { today } from "@/lib/fmt";
+import { getT } from "@/lib/i18n/server";
 
 const STATUS_KEYS = ["p1", "p2", "p3", "completed", "verified"];
 
@@ -26,7 +27,7 @@ async function tagIds(projectId: number, names: string[]) {
   return out;
 }
 
-/** Fieldwire-style shortcuts typed into a task name: "#urgent" adds a tag, "@maria" assigns. */
+/** Shortcuts typed into a task name: "#urgent" adds a tag, "@maria" assigns. */
 async function parseShortcuts(projectId: number, title: string) {
   const tags: string[] = [];
   const mentions: string[] = [];
@@ -49,9 +50,10 @@ export async function createTask(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const back = safeBack(s(fd, "back"), `/projects/${pid}/tasks`);
   const raw = s(fd, "title");
-  if (!raw) fail(back, "Give the task a name");
+  const { t: tr } = await getT();
+  if (!raw) fail(back, tr("Give the task a name"));
   const sc = await parseShortcuts(pid, raw);
-  if (!sc.title) fail(back, "Give the task a name");
+  if (!sc.title) fail(back, tr("Give the task a name"));
   const status = STATUS_KEYS.includes(s(fd, "status") ?? "") ? s(fd, "status")! : "p2";
   const tagNames = [...sc.tags, ...(s(fd, "tags") ?? "").split(/[,\s]+/)];
   const sheet = id(fd, "sheet_id");
@@ -78,9 +80,10 @@ export async function saveTask(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const back = `/projects/${pid}/tasks/${tid}`;
   const title = s(fd, "title");
-  if (!title) fail(back, "A task needs a name");
+  const { t: tr } = await getT();
+  if (!title) fail(back, tr("A task needs a name"));
   const start = s(fd, "start_date"), end = s(fd, "end_date");
-  if (start && end && end < start) fail(back, "The end date is before the start date");
+  if (start && end && end < start) fail(back, tr("The end date is before the start date"));
   await q(
     `UPDATE tasks SET title=$3, description=$4, category_id=$5, assignee_id=$6, location_id=$7, start_date=$8, end_date=$9,
        manpower=$10, cost=$11, updated_at=now() WHERE id=$1 AND project_id=$2`,
@@ -100,7 +103,7 @@ export async function setTaskStatus(fd: FormData) {
   const tid = id(fd, "id")!;
   const { u } = await projectAction(pid, "edit");
   const status = s(fd, "status") ?? "";
-  if (!STATUS_KEYS.includes(status)) throw new Error("Unknown status");
+  if (!STATUS_KEYS.includes(status)) { const { t: tr } = await getT(); throw new Error(tr("Unknown status")); }
   await q(
     `UPDATE tasks SET status = $3, updated_at = now(),
        completed_at = CASE WHEN $3 IN ('completed','verified') THEN COALESCE(completed_at, now()) ELSE NULL END
@@ -124,7 +127,7 @@ export async function deleteTask(fd: FormData) {
 /** Called straight from the plan viewer when a pin is dragged. */
 export async function movePin(projectId: number, taskId: number, x: number, y: number) {
   await projectAction(projectId, "edit");
-  if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw new Error("Pin is outside the sheet");
+  if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) { const { t: tr } = await getT(); throw new Error(tr("Pin is outside the sheet")); }
   await q("UPDATE tasks SET pin_x = $3, pin_y = $4, updated_at = now() WHERE id = $1 AND project_id = $2 AND sheet_id IS NOT NULL", [taskId, projectId, x, y]);
 }
 
@@ -185,7 +188,7 @@ export async function relateTask(fd: FormData) {
   await projectAction(pid, "edit");
   const num = id(fd, "number");
   const other = num ? await q1<{ id: number }>("SELECT id FROM tasks WHERE project_id = $1 AND number = $2", [pid, num]) : null;
-  if (!other) fail(`/projects/${pid}/tasks/${tid}?tab=related`, "No task with that number in this project");
+  if (!other) { const { t: tr } = await getT(); fail(`/projects/${pid}/tasks/${tid}?tab=related`, tr("No task with that number in this project")); }
   if (other.id !== tid) {
     await q("INSERT INTO task_relations (task_id, related_id) VALUES ($1,$2),($2,$1) ON CONFLICT DO NOTHING", [tid, other.id]);
   }
@@ -205,10 +208,11 @@ export async function uploadTaskFiles(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const back = `/projects/${pid}/tasks/${tid}?tab=photos`;
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
-  if (files.length === 0) fail(back, "Choose at least one file");
+  const { t: tr } = await getT();
+  if (files.length === 0) fail(back, tr("Choose at least one file"));
   fs.mkdirSync(filesDir(), { recursive: true });
   for (const f of files) {
-    if (f.size > 25 * 1024 * 1024) fail(back, `${f.name} is over the 25 MB limit`);
+    if (f.size > 25 * 1024 * 1024) fail(back, tr("{name} is over the 25 MB limit", { name: f.name }));
     const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
     const stored = crypto.randomUUID() + ext;
     fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));

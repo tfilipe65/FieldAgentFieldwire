@@ -48,6 +48,13 @@ export const MEETING_STATUSES: readonly Opt[] = [
   { key: "held", label: "Held", color: "#2ba24c" },
   { key: "cancelled", label: "Cancelled", color: "#a8b1bb" },
 ];
+/** Status of a minute item. An item that is not closed comes back in the next meeting of the same series. */
+export const ITEM_STATUSES: readonly Opt[] = [
+  { key: "open", label: "Open", color: "#2f80ed" },
+  { key: "in_progress", label: "In progress", color: "#f5a524" },
+  { key: "on_hold", label: "On hold", color: "#8e4ec6" },
+  { key: "closed", label: "Closed", color: "#2ba24c" },
+];
 export const MEETING_SERIES = ["Weekly site meeting", "Owner / architect / contractor", "Pre-construction", "Safety meeting", "Coordination (MEP)", "Subcontractor kick-off", "Snagging walk-through", "Other"];
 
 export const SAFETY_KINDS: readonly (Opt & { incident: boolean; follow: boolean })[] = [
@@ -90,9 +97,11 @@ export const COMMON_TRADES = [
   "Pool", "Landscaping", "Scaffolding & cranes",
 ];
 
-export const eur = (n: number | null | undefined) => (n == null ? "—" : n.toLocaleString("en-GB", { style: "currency", currency: "EUR" }));
+/** Money. Pass the page's locale tag (from getT / useT) so Portuguese reads 1 234,56 €. */
+export const eur = (n: number | null | undefined, tag = "en-GB") => (n == null ? "—" : n.toLocaleString(tag, { style: "currency", currency: "EUR" }));
 
 /** Websites to check the weather on and cite as the source of a weather record. */
+export const DEFAULT_PLAN_FOLDERS = ["Architectural", "Structural", "Electrical & ITED", "Water", "Sewer", "Stormwater", "Thermal & Acoustic", "HVAC", "Gas", "Others"];
 export const TRADE_DOC_CATEGORIES = ["Plans & drawings", "Quotes", "Contracts", "Invoices", "Insurance & licences", "Site photos", "Incident photos & reports", "Other"];
 export const WEATHER_SOURCES: { name: string; url: string }[] = [
   { name: "MSN Weather", url: "https://www.msn.com/pt-pt/meteorologia/previsao" },

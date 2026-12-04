@@ -6,6 +6,7 @@ import { fail } from "@/lib/fail";
 import { s, id, ids } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { today } from "@/lib/fmt";
+import { getT } from "@/lib/i18n/server";
 
 const base = (pid: number) => `/projects/${pid}/milestones`;
 
@@ -14,7 +15,7 @@ export async function saveMilestone(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const mid = id(fd, "id");
   const name = s(fd, "name"), due = s(fd, "due_date");
-  if (!name || !due) fail(mid ? `${base(pid)}?edit=${mid}` : `${base(pid)}?new=1`, "A milestone needs a name and a date");
+  if (!name || !due) { const { t: tr } = await getT(); fail(mid ? `${base(pid)}?edit=${mid}` : `${base(pid)}?new=1`, tr("A milestone needs a name and a date")); }
   const color = /^#[0-9a-fA-F]{6}$/.test(s(fd, "color") ?? "") ? s(fd, "color")! : "#8e4ec6";
   const completed = s(fd, "completed_on");
   const taskIds = ids(fd, "task_ids");

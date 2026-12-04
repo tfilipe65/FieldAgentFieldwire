@@ -1,4 +1,5 @@
 // Client-safe formatting helpers.
+import { makeT, type TFn } from "@/lib/i18n/core";
 export const dmy = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "");
 const p2 = (n: number) => String(n).padStart(2, "0");
 export const dt = (d: string | Date | null | undefined) => {
@@ -10,10 +11,11 @@ export const iso = (x: Date) => `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2
 export const today = () => iso(new Date());
 export const kb = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
-export function ago(d: string | Date) {
+/** "2 h ago". Pass the page's t so it reads in the chosen language. */
+export function ago(d: string | Date, t: TFn = makeT("en")) {
   const s = (Date.now() - new Date(d).getTime()) / 1000;
-  if (s < 60) return "just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
+  if (s < 60) return t("just now");
+  if (s < 3600) return t("{n} min ago", { n: Math.floor(s / 60) });
+  if (s < 86400) return t("{n} h ago", { n: Math.floor(s / 3600) });
+  return t("{n} d ago", { n: Math.floor(s / 86400) });
 }

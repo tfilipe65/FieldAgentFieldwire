@@ -2,7 +2,7 @@
 // Installed, it is the Next server bundled with the installer: this process starts it from the
 // bundled Node on a free local port and points the window at it. All data (the embedded
 // Postgres database, uploaded files and the session secret) lives in
-// %LOCALAPPDATA%\net.algarvebuilders.fieldagent-fieldwire.
+// %LOCALAPPDATA%\net.algarvebuilders.siteagent.
 use std::{
   fs,
   net::{SocketAddr, TcpListener, TcpStream},
@@ -14,8 +14,8 @@ use std::{
 };
 use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
-// The name is already at the top of the side menu, so the title bar shows no text.
-const APP_TITLE: &str = "";
+// The window title: the app and who it is from.
+const APP_TITLE: &str = "SiteAgent - Algarve Builders";
 
 /// Paints the title bar the same navy as the side menu (Windows 11; older Windows keeps its normal bar).
 #[cfg(windows)]
@@ -40,6 +40,10 @@ fn colour_title_bar(window: &tauri::WebviewWindow) {
     set(DWMWA_BORDER_COLOR, &navy as *const COLORREF as *const c_void, std::mem::size_of::<COLORREF>());
     set(DWMWA_TEXT_COLOR, &white as *const COLORREF as *const c_void, std::mem::size_of::<COLORREF>());
   }
+  // the small program icon at the left of the title bar is a plain square in the title bar's own colour, so it is invisible
+  // (a transparent one is drawn black); the taskbar and the program file keep the real icon
+  let plain: Vec<u8> = (0..16 * 16).flat_map(|_| [0x14u8, 0x26, 0x3a, 0xff]).collect();
+  let _ = window.set_icon(tauri::image::Image::new_owned(plain, 16, 16));
 }
 
 struct Server(Mutex<Option<Child>>);
@@ -99,9 +103,9 @@ fn start_server(app: &tauri::AppHandle) -> Result<(Child, u16), String> {
     .env("PORT", port.to_string())
     .env("HOSTNAME", "127.0.0.1")
     .env("NODE_ENV", "production")
-    .env("FAF_SHUTDOWN_ON_STDIN_CLOSE", "1")
-    .env("FAF_DATA_DIR", &data_dir)
-    .env("FAF_RESOURCES_DIR", &resources)
+    .env("SITEAGENT_SHUTDOWN_ON_STDIN_CLOSE", "1")
+    .env("SITEAGENT_DATA_DIR", &data_dir)
+    .env("SITEAGENT_RESOURCES_DIR", &resources)
     .env("AUTH_SECRET", auth_secret(&data_dir));
   #[cfg(windows)]
   {
@@ -125,8 +129,19 @@ fn start_server(app: &tauri::AppHandle) -> Result<(Child, u16), String> {
   Err("The app server did not start in time.".to_string())
 }
 
+/// This app used to be called FieldAgentFieldwire. If an old data folder is still there and the new one is not, move it over, so nothing is lost.
+fn move_old_data_folder() {
+  let Some(base) = std::env::var_os("LOCALAPPDATA") else { return };
+  let base = PathBuf::from(base);
+  let (old, new) = (base.join("net.algarvebuilders.fieldagent-fieldwire"), base.join("net.algarvebuilders.siteagent"));
+  if old.exists() && !new.exists() {
+    let _ = fs::rename(&old, &new);
+  }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+  move_old_data_folder();
   let app = tauri::Builder::default()
     .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
       if let Some(w) = app.get_webview_window("main") {

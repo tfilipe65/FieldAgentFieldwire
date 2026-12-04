@@ -5,6 +5,7 @@ import { redirect, notFound } from "next/navigation";
 import { cache } from "react";
 import { q, q1 } from "./db";
 import { BRAND } from "./brand";
+import { getT } from "./i18n/server";
 import type { Role } from "./status";
 
 export const SESSION_COOKIE = BRAND.cookie;
@@ -52,7 +53,7 @@ export async function roleOn(u: User, projectId: number): Promise<Role | null> {
   return r?.role ?? null;
 }
 
-/** For pages: the project, the user, and what the user may do there (404 when no access, like Fieldwire). */
+/** For pages: the project, the user, and what the user may do there (404 when there is no access). */
 export async function projectPage(id: number | string): Promise<ProjectCtx> {
   const u = await requireUser();
   const pid = Number(id);
@@ -65,19 +66,20 @@ export async function projectPage(id: number | string): Promise<ProjectCtx> {
 
 /** For server actions: throws when the user may not do `need` on the project. */
 export async function projectAction(projectId: number | null, need: "view" | "edit" | "admin" = "edit"): Promise<{ u: User; role: Role }> {
+  const { t } = await getT();
   const u = await currentUser();
-  if (!u) throw new Error("Not signed in");
-  if (projectId === null) throw new Error("No project");
+  if (!u) throw new Error(t("Not signed in"));
+  if (projectId === null) throw new Error(t("No project"));
   const role = await roleOn(u, projectId);
-  if (!role) throw new Error("You don't have access to this project");
-  if (need === "admin" && role !== "admin") throw new Error("Only a project admin can do that");
-  if (need === "edit" && role === "follower") throw new Error("Followers can't change things");
+  if (!role) throw new Error(t("You don't have access to this project"));
+  if (need === "admin" && role !== "admin") throw new Error(t("Only a project admin can do that"));
+  if (need === "edit" && role === "follower") throw new Error(t("Followers can't change things"));
   return { u, role };
 }
 
 export async function ownerAction(): Promise<User> {
   const u = await currentUser();
-  if (!u || u.role !== "ADMIN") throw new Error("Only the account owner can do that");
+  if (!u || u.role !== "ADMIN") throw new Error((await getT()).t("Only the account owner can do that"));
   return u;
 }
 

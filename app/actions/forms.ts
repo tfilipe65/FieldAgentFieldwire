@@ -7,14 +7,16 @@ import { s, id } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { FIELD_TYPES, type FieldDef } from "@/lib/seed";
 import { today } from "@/lib/fmt";
+import { getT } from "@/lib/i18n/server";
 
 const TYPES = FIELD_TYPES.map((t) => t.key);
 
 export async function createForm(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const tpl = await q1<{ id: number; name: string; fields: FieldDef[] }>("SELECT id, name, fields FROM form_templates WHERE id = $1 AND project_id = $2", [id(fd, "template_id"), pid]);
-  if (!tpl) fail(`/projects/${pid}/forms`, "Choose a form type");
+  if (!tpl) fail(`/projects/${pid}/forms`, t("Choose a form type"));
   const taskId = id(fd, "task_id");
   const fid = await tx(async (c) => {
     const num = (await c.query<{ n: number }>("SELECT COALESCE(MAX(number),0)+1 AS n FROM forms WHERE project_id = $1", [pid])).rows[0].n;
@@ -33,8 +35,9 @@ export async function saveForm(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const fid = id(fd, "id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const f = await q1<{ fields: FieldDef[]; status: string }>("SELECT fields, status FROM forms WHERE id = $1 AND project_id = $2", [fid, pid]);
-  if (!f) throw new Error("Form not found");
+  if (!f) throw new Error(t("Form not found"));
   const data: Record<string, string> = {};
   for (const fld of f.fields) {
     if (fld.type === "section") continue;
@@ -65,8 +68,9 @@ export async function deleteForm(fd: FormData) {
 export async function createTemplate(fd: FormData) {
   const pid = id(fd, "project_id")!;
   await projectAction(pid, "admin");
+  const { t: tr } = await getT();
   const name = s(fd, "name");
-  if (!name) fail(`/projects/${pid}/forms?tab=templates`, "Give the template a name");
+  if (!name) fail(`/projects/${pid}/forms?tab=templates`, tr("Give the template a name"));
   const t = await q1<{ id: number }>("INSERT INTO form_templates (project_id, name, fields) VALUES ($1,$2,'[]') RETURNING id", [pid, name]);
   redirect(`/projects/${pid}/forms/templates/${t!.id}`);
 }
@@ -74,14 +78,15 @@ export async function createTemplate(fd: FormData) {
 export async function addTemplateField(fd: FormData) {
   const pid = id(fd, "project_id")!, tid = id(fd, "id")!;
   await projectAction(pid, "admin");
+  const { t: tr } = await getT();
   const back = `/projects/${pid}/forms/templates/${tid}`;
   const label = s(fd, "label");
   const type = s(fd, "type") as FieldDef["type"] | null;
-  if (!label || !type || !TYPES.includes(type)) fail(back, "Give the field a label and a type");
+  if (!label || !type || !TYPES.includes(type)) fail(back, tr("Give the field a label and a type"));
   const t = await q1<{ fields: FieldDef[] }>("SELECT fields FROM form_templates WHERE id = $1 AND project_id = $2", [tid, pid]);
-  if (!t) fail(back, "Template not found");
+  if (!t) fail(back, tr("Template not found"));
   const options = (s(fd, "options") ?? "").split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean);
-  if (type === "dropdown" && options.length === 0) fail(back, "A dropdown needs at least one option (comma separated)");
+  if (type === "dropdown" && options.length === 0) fail(back, tr("A dropdown needs at least one option (comma separated)"));
   const fid = "f" + Math.random().toString(36).slice(2, 8);
   const fields = [...t.fields, { id: fid, label, type, ...(type === "dropdown" ? { options } : {}) }];
   await q("UPDATE form_templates SET fields = $3 WHERE id = $1 AND project_id = $2", [tid, pid, JSON.stringify(fields)]);

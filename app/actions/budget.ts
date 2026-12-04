@@ -1,0 +1,200 @@
+"use server";
+// The budget: lines by cost code, modifications, costs, and the import of the original budget from a spreadsheet.
+import { redirect } from "next/navigation";
+import { q, q1, tx } from "@/lib/db";
+import { projectAction } from "@/lib/auth";
+import { fail } from "@/lib/fail";
+import { s, id } from "@/lib/form";
+import { logActivity } from "@/lib/activity";
+import { getT } from "@/lib/i18n/server";
+import { ProgrammeError, readTable } from "@/lib/programme";
+
+const base = (pid: number) => `/projects/${pid}/budget`;
+const KINDS = ["committed", "direct", "pending"];
+
+export async function addBudgetLine(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const code = s(fd, "code"), desc = s(fd, "description");
+  if (!code || !desc) fail(`${base(pid)}?new=line`, t("A budget line needs a code and a description"));
+  if (await q1("SELECT 1 FROM budget_lines WHERE project_id = $1 AND lower(code) = lower($2)", [pid, code])) fail(`${base(pid)}?new=line`, t("There is already a budget line with that code"));
+  const r = await q1<{ id: number }>("INSERT INTO budget_lines (project_id, code, description, original_amount, source) VALUES ($1,$2,$3,$4,'manual') RETURNING id", [pid, code, desc, await parseMoney(s(fd, "original_amount")) ?? 0]);
+  await logActivity(pid, "budget", r!.id, u.uid, "added budget line", `${code} ${desc}`);
+  redirect(`${base(pid)}?saved=1`);
+}
+
+export async function saveBudgetLine(fd: FormData) {
+  const pid = id(fd, "project_id")!, lid = id(fd, "id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const code = s(fd, "code"), desc = s(fd, "description");
+  if (!code || !desc) fail(`${base(pid)}?edit=${lid}`, t("A budget line needs a code and a description"));
+  if (await q1("SELECT 1 FROM budget_lines WHERE project_id = $1 AND lower(code) = lower($2) AND id <> $3", [pid, code, lid])) fail(`${base(pid)}?edit=${lid}`, t("There is already a budget line with that code"));
+  await q("UPDATE budget_lines SET code=$3, description=$4, original_amount=$5, manual_ftc=$6 WHERE id=$1 AND project_id=$2", [lid, pid, code, desc, await parseMoney(s(fd, "original_amount")) ?? 0, await parseMoney(s(fd, "manual_ftc"))]);
+  await logActivity(pid, "budget", lid, u.uid, "edited budget line", `${code} ${desc}`);
+  redirect(`${base(pid)}?saved=1`);
+}
+
+export async function deleteBudgetLine(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const row = await q1<{ code: string; description: string }>("SELECT code, description FROM budget_lines WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+  if (row) {
+    await q("DELETE FROM budget_lines WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+    await logActivity(pid, "budget", null, u.uid, "deleted budget line", `${row.code} ${row.description}`);
+  }
+  redirect(`${base(pid)}?saved=1`);
+}
+
+/** Money added to a line (plus) or taken from it (minus). */
+export async function addBudgetMod(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const back = `${base(pid)}?tab=mods&new=mod`;
+  const line = id(fd, "line_id"), amount = await parseMoney(s(fd, "amount"));
+  if (!line || !amount) fail(back, t("Choose the line and type an amount (plus or minus)"));
+  const row = await q1<{ code: string }>("SELECT code FROM budget_lines WHERE id = $1 AND project_id = $2", [line, pid]);
+  if (!row) fail(back, t("Choose the line and type an amount (plus or minus)"));
+  await q("INSERT INTO budget_mods (project_id, line_id, amount, reason, mod_date, created_by) VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6)", [pid, line, amount, s(fd, "reason"), s(fd, "mod_date"), u.uid]);
+  await logActivity(pid, "budget", line, u.uid, "budget modification", `${row!.code}: ${amount! > 0 ? "+" : ""}${amount}`);
+  redirect(`${base(pid)}?tab=mods&saved=1`);
+}
+
+/** Moves money from one line to another: two entries that belong together. */
+export async function transferBudget(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const back = `${base(pid)}?tab=mods&new=transfer`;
+  const from = id(fd, "from_id"), to = id(fd, "to_id"), amount = await parseMoney(s(fd, "amount"));
+  if (!from || !to || from === to || !amount || amount <= 0) fail(back, t("Choose two different lines and an amount above zero"));
+  const codes = await q<{ id: number; code: string }>("SELECT id, code FROM budget_lines WHERE project_id = $1 AND id IN ($2, $3)", [pid, from, to]);
+  if (codes.length !== 2) fail(back, t("Choose two different lines and an amount above zero"));
+  await tx(async (c) => {
+    const first = (await c.query<{ id: number }>("INSERT INTO budget_mods (project_id, line_id, amount, reason, mod_date, created_by) VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6) RETURNING id", [pid, from, -amount!, s(fd, "reason"), s(fd, "mod_date"), u.uid])).rows[0].id;
+    await c.query("INSERT INTO budget_mods (project_id, line_id, amount, reason, mod_date, created_by, transfer_id) VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6,$7)", [pid, to, amount, s(fd, "reason"), s(fd, "mod_date"), u.uid, first]);
+    await c.query("UPDATE budget_mods SET transfer_id = $1 WHERE id = $1", [first]);
+  });
+  const code = (i: number | null) => codes.find((x) => x.id === i)?.code;
+  await logActivity(pid, "budget", from, u.uid, "budget transfer", `${code(from)} → ${code(to)}: ${amount}`);
+  redirect(`${base(pid)}?tab=mods&saved=1`);
+}
+
+export async function deleteBudgetMod(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const m = await q1<{ transfer_id: number | null }>("SELECT transfer_id FROM budget_mods WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+  if (m) {
+    if (m.transfer_id) await q("DELETE FROM budget_mods WHERE project_id = $1 AND transfer_id = $2", [pid, m.transfer_id]);
+    else await q("DELETE FROM budget_mods WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+    await logActivity(pid, "budget", null, u.uid, "removed budget modification", null);
+  }
+  redirect(`${base(pid)}?tab=mods&saved=1`);
+}
+
+export async function addCostEntry(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const back = `${base(pid)}?tab=costs&new=cost`;
+  const line = id(fd, "line_id"), amount = await parseMoney(s(fd, "amount")), desc = s(fd, "description"), kind = KINDS.includes(s(fd, "kind") ?? "") ? s(fd, "kind")! : "direct";
+  if (!line || amount === null || !desc) fail(back, t("A cost needs a budget line, a description and an amount"));
+  const row = await q1<{ code: string }>("SELECT code FROM budget_lines WHERE id = $1 AND project_id = $2", [line, pid]);
+  if (!row) fail(back, t("A cost needs a budget line, a description and an amount"));
+  await q("INSERT INTO cost_entries (project_id, line_id, kind, description, party, amount, entry_date, created_by) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7::date, CURRENT_DATE),$8)", [pid, line, kind, desc, s(fd, "party"), amount, s(fd, "entry_date"), u.uid]);
+  await logActivity(pid, "budget", line, u.uid, "added cost", `${row!.code} ${desc}: ${amount}`);
+  redirect(`${base(pid)}?tab=costs&saved=1`);
+}
+
+export async function deleteCostEntry(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  const e = await q1<{ description: string }>("SELECT description FROM cost_entries WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+  if (e) {
+    await q("DELETE FROM cost_entries WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+    await logActivity(pid, "budget", null, u.uid, "removed cost", e.description);
+  }
+  redirect(`${base(pid)}?tab=costs&saved=1`);
+}
+
+// ---------- import of the original budget from a spreadsheet ----------
+export type BudgetReadState = { error?: string; filename?: string; rows?: { code: string; description: string; amount: number; exists: boolean }[] } | undefined;
+
+const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const HEAD: Record<string, string[]> = {
+  code: ["code", "cost code", "budget code", "ref", "codigo", "codigo de custo", "artigo", "capitulo", "n"],
+  description: ["description", "name", "trade", "section", "designacao", "descricao", "nome", "especialidade", "capitulos"],
+  amount: ["amount", "original budget", "budget", "cost", "total", "valor", "orcamento", "orcamento original", "custo", "preco"],
+};
+
+/** "€ 38 000,00", "38.000,00", "38,000.50", 38000 → a number (or null). */
+export async function parseMoney(v: unknown): Promise<number | null> {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  let x = String(v ?? "").replace(/[^\d,.\-]/g, "");
+  if (!x || !/\d/.test(x)) return null;
+  const c = x.lastIndexOf(","), d = x.lastIndexOf(".");
+  if (c >= 0 && d >= 0) x = c > d ? x.replace(/\./g, "").replace(",", ".") : x.replace(/,/g, "");
+  else if (c >= 0) x = /,\d{1,2}$/.test(x) && x.split(",").length === 2 ? x.replace(",", ".") : x.replace(/,/g, "");
+  else if (d >= 0) x = /\.\d{1,2}$/.test(x) && x.split(".").length === 2 ? x : x.replace(/\./g, "");
+  const out = Number(x);
+  return Number.isFinite(out) ? out : null;
+}
+
+export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Promise<BudgetReadState> {
+  const pid = id(fd, "project_id")!;
+  await projectAction(pid, "edit");
+  const { t } = await getT();
+  const f = fd.get("file");
+  if (typeof f !== "object" || f === null || !("arrayBuffer" in f) || f.size === 0) return { error: t("Choose a file first") };
+  try {
+    const table = readTable((f as File).name, Buffer.from(await (f as File).arrayBuffer()));
+    let hdr = -1, col: Record<string, number> = {};
+    for (let i = 0; i < Math.min(table.length, 25) && hdr < 0; i++) {
+      const found: Record<string, number> = {};
+      (table[i] ?? []).forEach((cell, j) => { const h = norm(cell); if (h) for (const [k, list] of Object.entries(HEAD)) if (!(k in found) && list.includes(h)) found[k] = j; });
+      if ("amount" in found && ("code" in found || "description" in found)) { hdr = i; col = found; }
+    }
+    if (hdr < 0) return { error: t("Could not find the columns. The first rows need headings such as Code, Description and Amount (or Código, Descrição and Valor).") };
+    const have = new Set((await q<{ code: string }>("SELECT lower(code) AS code FROM budget_lines WHERE project_id = $1", [pid])).map((r) => r.code));
+    const rows: NonNullable<BudgetReadState>["rows"] = [];
+    for (const r of table.slice(hdr + 1)) {
+      if (!r) continue;
+      const amount = await parseMoney(r[col.amount]);
+      const description = String(r[col.description] ?? "").trim(), code = String(r[col.code] ?? "").trim() || description.slice(0, 20);
+      if (amount === null || (!description && !code)) continue;
+      rows.push({ code: code.slice(0, 40), description: (description || code).slice(0, 200), amount: Math.round(amount * 100) / 100, exists: have.has(code.toLowerCase()) });
+    }
+    if (rows.length === 0) return { error: t("No budget lines were found in the file.") };
+    return { filename: (f as File).name, rows: rows.slice(0, 1500) };
+  } catch (e) {
+    const code = e instanceof ProgrammeError ? e.message : "unreadable";
+    return { error: code === "type" ? t("This file type is not supported. Save it as Excel (.xlsx) or CSV.") : code === "size" ? t("The file is too big (12 MB at most).") : t("The file could not be read.") };
+  }
+}
+
+/** Step 2: lines with a code that exists get the new original amount; the others are added. */
+export async function importBudget(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "edit");
+  let rows: { code: string; description: string; amount: number }[] = [];
+  try { rows = JSON.parse(String(fd.get("rows") ?? "[]")); } catch { rows = []; }
+  const chosen = new Set(fd.getAll("pick").map(Number));
+  let added = 0, updated = 0;
+  await tx(async (c) => {
+    let sort = (await c.query<{ n: number }>("SELECT COALESCE(MAX(sort_order),0) AS n FROM budget_lines WHERE project_id = $1", [pid])).rows[0].n;
+    for (let i = 0; i < Math.min(rows.length, 1500); i++) {
+      if (!chosen.has(i)) continue;
+      const r = rows[i], code = String(r.code ?? "").trim().slice(0, 40), amount = Number(r.amount);
+      if (!code || !Number.isFinite(amount)) continue;
+      const hit = await c.query<{ id: number }>("UPDATE budget_lines SET original_amount = $3, description = $4, source = 'import' WHERE project_id = $1 AND lower(code) = lower($2) RETURNING id", [pid, code, amount, String(r.description ?? "").trim().slice(0, 200) || code]);
+      if (hit.rows.length) { updated++; continue; }
+      sort += 10;
+      await c.query("INSERT INTO budget_lines (project_id, code, description, original_amount, source, sort_order) VALUES ($1,$2,$3,$4,'import',$5)", [pid, code, String(r.description ?? "").trim().slice(0, 200) || code, amount, sort]);
+      added++;
+    }
+  });
+  await logActivity(pid, "budget", null, u.uid, "imported budget", `${added} + ${updated}${s(fd, "filename") ? ` · ${s(fd, "filename")}` : ""}`);
+  redirect(`${base(pid)}?imported=${added}-${updated}`);
+}

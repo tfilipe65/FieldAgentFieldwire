@@ -6,6 +6,8 @@ import bcrypt from "bcryptjs";
 import { q, q1 } from "./db";
 import { filesDir } from "./data-dir";
 import { iso } from "./fmt";
+import { DEFAULT_PLAN_FOLDERS } from "./controls";
+import { makeT, type Lang } from "./i18n/core";
 
 export type FieldDef = { id: string; label: string; type: "text" | "longtext" | "number" | "date" | "checkbox" | "dropdown" | "yesno" | "section"; options?: string[] };
 
@@ -17,7 +19,7 @@ export const FIELD_TYPES: { key: FieldDef["type"]; label: string }[] = [
 
 const f = (id: string, label: string, type: FieldDef["type"], options?: string[]): FieldDef => ({ id, label, type, ...(options ? { options } : {}) });
 
-// Fieldwire's stock form types, as editable templates.
+// The stock form types, as editable templates.
 export const DEFAULT_TEMPLATES: { name: string; fields: FieldDef[] }[] = [
   { name: "Daily Report", fields: [
     f("date", "Date", "date"), f("weather", "Weather", "dropdown", ["Sunny", "Cloudy", "Rain", "Wind", "Storm"]), f("temp", "Temperature (°C)", "text"),
@@ -46,11 +48,15 @@ const DEFAULT_CATEGORIES: [string, string][] = [
   ["Finishes", "#d6409f"], ["Safety", "#e5484d"], ["Punch list", "#2ba24c"], ["Other", "#9aa5b1"],
 ];
 
-/** The stock content every new project starts with: categories, tags, form templates. */
-export async function setupProject(projectId: number) {
-  for (const [name, color] of DEFAULT_CATEGORIES) await q("INSERT INTO categories (project_id, name, color) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [projectId, name, color]);
-  for (const t of DEFAULT_TEMPLATES) await q("INSERT INTO form_templates (project_id, name, fields) VALUES ($1,$2,$3)", [projectId, t.name, JSON.stringify(t.fields)]);
-  await q("INSERT INTO plan_folders (project_id, name, sort) VALUES ($1,'Architectural',1),($1,'Structural',2),($1,'MEP',3)", [projectId]);
+/** The stock content every new project starts with: categories, tags, form templates, plan folders. The names are stored in the language of whoever creates the project. */
+export async function setupProject(projectId: number, lang: Lang = "en") {
+  const tr = makeT(lang);
+  for (const [name, color] of DEFAULT_CATEGORIES) await q("INSERT INTO categories (project_id, name, color) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [projectId, tr(name), color]);
+  for (const t of DEFAULT_TEMPLATES) {
+    const fields = t.fields.map((fl) => ({ ...fl, label: tr(fl.label), ...(fl.options ? { options: fl.options.map((o) => tr(o)) } : {}) }));
+    await q("INSERT INTO form_templates (project_id, name, fields) VALUES ($1,$2,$3)", [projectId, tr(t.name), JSON.stringify(fields)]);
+  }
+  for (const [i, name] of DEFAULT_PLAN_FOLDERS.entries()) await q("INSERT INTO plan_folders (project_id, name, sort) VALUES ($1,$2,$3)", [projectId, tr(name), i + 1]);
 }
 
 // ---------- sample project ----------
@@ -250,6 +256,66 @@ async function seedControls(p: number, uid: number, maria: number, joao: number,
   await q("INSERT INTO meeting_items (meeting_id, kind, topic, notes) VALUES ($1,'agenda','Safety and site access','No incidents. Hoarding repaired.'),($1,'agenda','Programme','First fix starts Monday on the ground floor.'),($1,'agenda','Open RFIs','Lintel depth still waiting on the engineer.')", [m1]);
   await q("INSERT INTO meeting_items (meeting_id, kind, topic, assignee_id, due_date, done) VALUES ($1,'action','Confirm engineer visit for the kitchen lintel',$2,$3,false),($1,'action','Order roof tiles',$4,$5,true)", [m1, maria, d(2), joao, d(-3)]);
   await q("INSERT INTO meeting_items (meeting_id, kind, topic) VALUES ($1,'agenda','Safety and site access'),($1,'agenda','Programme')", [m2]);
+
+  // the minute items: numbers, status, and the same item shared by the meetings of one type
+  await q("UPDATE meeting_items SET status = 'closed', closed_on = CURRENT_DATE WHERE done AND meeting_id IN ($1,$2)", [m1, m2]);
+  await q("UPDATE meeting_items SET item_key = id, ref_no = id WHERE item_key IS NULL AND meeting_id IN ($1,$2)", [m1, m2]);
+  await q("UPDATE meetings SET series_no = number WHERE id IN ($1,$2)", [m1, m2]);
+
+  // the budget: the original (as from the estimate), a modification, the changes pointing at lines, and some costs
+  const bl = async (sort: number, code: string, desc: string, amount: number) => (await q1<{ id: number }>("INSERT INTO budget_lines (project_id, code, description, original_amount, source, sort_order) VALUES ($1,$2,$3,$4,'estimator',$5) RETURNING id", [p, code, desc, amount, sort]))!.id;
+  const bGen = await bl(10, "01-100", "General conditions & site setup", 38000);
+  const bCon = await bl(20, "01-900", "Contingency", 20000);
+  const bSite = await bl(30, "02-200", "Site works & excavation", 24000);
+  const bStr = await bl(40, "03-300", "Concrete & structure", 165000);
+  const bMas = await bl(50, "04-200", "Masonry", 58000);
+  const bRoof = await bl(60, "07-100", "Waterproofing & roofing", 32000);
+  const bWin = await bl(70, "08-500", "Windows & external doors", 61000);
+  const bPlast = await bl(80, "09-200", "Plaster & screeds", 36000);
+  const bTile = await bl(90, "09-300", "Tiling", 42000);
+  const bPlumb = await bl(100, "22-100", "Plumbing & drainage", 39000);
+  const bElec = await bl(110, "26-100", "Electrical", 44000);
+  const bLand = await bl(120, "32-900", "Landscaping", 22000);
+  await q("INSERT INTO budget_mods (project_id, line_id, amount, reason, created_by) VALUES ($1,$2,-4200,'Moved to concrete: extra reinforcement',$4),($1,$3,4200,'Moved to concrete: extra reinforcement',$4)", [p, bCon, bStr, uid]);
+  await q("UPDATE budget_mods SET transfer_id = (SELECT MIN(id) FROM budget_mods WHERE project_id = $1)", [p]);
+  await q("UPDATE changes SET budget_line_id = $2 WHERE id = $1", [c1, bTile]);
+  await q("UPDATE changes SET budget_line_id = $2 WHERE id = $1", [c2, bPlumb]);
+  await q("UPDATE changes SET budget_line_id = $2 WHERE project_id = $1 AND number = 3", [p, bElec]);
+  const ce = async (line: number, kind: string, desc: string, party: string | null, amount: number) => q("INSERT INTO cost_entries (project_id, line_id, kind, description, party, amount, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)", [p, line, kind, desc, party, amount, uid]);
+  await ce(bGen, "direct", "Hoarding, cabins and licences", null, 11286.4);
+  await ce(bSite, "direct", "Excavation and haulage", "Terraplanagens Guerreiro", 20980);
+  await ce(bStr, "committed", "Structure subcontract", "Betões do Sul Lda", 162700);
+  await ce(bMas, "committed", "Blockwork subcontract", "Alvenarias Martins", 55200);
+  await ce(bRoof, "committed", "Waterproofing subcontract", "Impermeabilizações Sotavento", 30800);
+  await ce(bWin, "pending", "Windows and doors quote", "Caixilharia Faro", 59900);
+  await ce(bTile, "committed", "Tiling supply and lay", "Ladrilhos Lagos", 21500);
+  await ce(bPlumb, "committed", "Plumbing first fix", "HidroLoulé Canalizações", 37600);
+  await ce(bElec, "committed", "Electrical subcontract", "Luz Algarve Lda", 42800);
+  void bPlast; void bLand;
+
+  // the schedule: phases with sub-tasks, relative to today
+  const si = async (parent: number | null, sort: number, name: string, from: number | null, to: number | null, pct: number, milestone = false, resource: string | null = null) =>
+    (await q1<{ id: number }>("INSERT INTO schedule_items (project_id, parent_id, sort_order, name, start_date, finish_date, percent_complete, milestone, resource) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+      [p, parent, sort, name, from === null ? null : d(from), to === null ? null : d(to), pct, milestone, resource]))!.id;
+  const ph1 = await si(null, 10, "Pre-construction & site setup", null, null, 0);
+  await si(ph1, 11, "Licence, hoarding & site cabins", -62, -52, 100, false, null);
+  await si(ph1, 12, "Excavation & earthworks", -52, -32, 100, false, "Terraplanagens Guerreiro");
+  const ph2 = await si(null, 20, "Structure", null, null, 0);
+  await si(ph2, 21, "Foundations & ground beams", -32, -8, 100, false, "Betões do Sul Lda");
+  await si(ph2, 22, "Ground floor slab", -8, 5, 100, false, "Betões do Sul Lda");
+  await si(ph2, 23, "Columns & first floor slab", 5, 36, 70, false, "Betões do Sul Lda");
+  await si(ph2, 24, "Roof slab & parapets", 36, 64, 20, false, "Betões do Sul Lda");
+  await si(ph2, 25, "Structure complete", 64, 64, 0, true);
+  const ph3 = await si(null, 30, "Envelope", null, null, 0);
+  await si(ph3, 31, "Blockwork walls", 20, 76, 45, false, "Alvenarias Martins");
+  await si(ph3, 32, "Roof & terrace waterproofing", 60, 80, 0, false, "Impermeabilizações Sotavento");
+  await si(ph3, 33, "Windows & doors", 84, 110, 0, false, "Caixilharia Faro");
+  await si(ph3, 34, "Building watertight", 110, 110, 0, true);
+  const ph4 = await si(null, 40, "MEP", null, null, 0);
+  await si(ph4, 41, "Below-ground drainage", 20, 30, 100, false, "HidroLoulé Canalizações");
+  await si(ph4, 42, "Plumbing first fix", 45, 75, 15, false, "HidroLoulé Canalizações");
+  await si(ph4, 43, "Electrical first fix", 60, 95, 0, false, "Luz Algarve Lda");
+  await si(null, 50, "Handover", 160, 160, 0, true);
 
   // safety ledger
   type Extra = { injury?: boolean; lost?: number; attendees?: number; trade?: number | null; action?: string };

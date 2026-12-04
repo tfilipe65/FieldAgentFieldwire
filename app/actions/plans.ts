@@ -9,6 +9,8 @@ import { filesDir } from "@/lib/data-dir";
 import { fail } from "@/lib/fail";
 import { s, id, safeBack } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
+import { getT } from "@/lib/i18n/server";
+import type { TFn } from "@/lib/i18n/core";
 
 const KINDS = ["rect", "ellipse", "line", "arrow", "text", "pen"];
 const SHEET_TYPES = /^(image\/(png|jpe?g|webp|gif|svg\+xml)|application\/pdf)$/;
@@ -25,11 +27,11 @@ async function storeUpload(projectId: number, f: File, uid: number, name: string
   return r!.id;
 }
 
-function pickFile(fd: FormData, back: string) {
+function pickFile(fd: FormData, back: string, t: TFn) {
   const f = fd.get("file");
-  if (!f || typeof f !== "object" || !("arrayBuffer" in f) || f.size === 0) fail(back, "Choose a plan file");
-  if (!SHEET_TYPES.test(f.type)) fail(back, "Plans can be PNG, JPG, WebP, SVG or PDF files");
-  if (f.size > 40 * 1024 * 1024) fail(back, "That file is over 40 MB");
+  if (!f || typeof f !== "object" || !("arrayBuffer" in f) || f.size === 0) fail(back, t("Choose a plan file"));
+  if (!SHEET_TYPES.test(f.type)) fail(back, t("Plans can be PNG, JPG, WebP, SVG or PDF files"));
+  if (f.size > 40 * 1024 * 1024) fail(back, t("That file is over 40 MB"));
   return f as File;
 }
 
@@ -51,8 +53,9 @@ export async function deleteFolder(fd: FormData) {
 export async function uploadSheet(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const back = `/projects/${pid}/plans`;
-  const f = pickFile(fd, back);
+  const f = pickFile(fd, back, t);
   const number = s(fd, "number") ?? f.name.replace(/\.[^.]+$/, "").slice(0, 20);
   const title = s(fd, "title") ?? number;
   const fileId = await storeUpload(pid, f, u.uid, `${number} ${title}`);
@@ -66,10 +69,11 @@ export async function uploadVersion(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const sid = id(fd, "sheet_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const back = `/projects/${pid}/plans/${sid}`;
   const sheet = await q1<{ number: string; title: string }>("SELECT number, title FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]);
-  if (!sheet) fail(back, "Sheet not found");
-  const f = pickFile(fd, back);
+  if (!sheet) fail(back, t("Sheet not found"));
+  const f = pickFile(fd, back, t);
   const fileId = await storeUpload(pid, f, u.uid, `${sheet.number} ${sheet.title}`);
   const v = await q1<{ n: number }>("SELECT COALESCE(MAX(version_no),0)+1 AS n FROM plan_versions WHERE sheet_id = $1", [sid]);
   await q("INSERT INTO plan_versions (sheet_id, version_no, file_id, note, uploaded_by) VALUES ($1,$2,$3,$4,$5)", [sid, v!.n, fileId, s(fd, "note"), u.uid]);
@@ -81,9 +85,10 @@ export async function saveSheet(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const sid = id(fd, "id")!;
   await projectAction(pid, "edit");
+  const { t } = await getT();
   const number = s(fd, "number"), title = s(fd, "title");
   const back = safeBack(s(fd, "back"), `/projects/${pid}/plans/${sid}`);
-  if (!number || !title) fail(back, "Sheet number and title are required");
+  if (!number || !title) fail(back, t("Sheet number and title are required"));
   await q("UPDATE plan_sheets SET number=$3, title=$4, folder_id=$5 WHERE id=$1 AND project_id=$2", [sid, pid, number, title, id(fd, "folder_id")]);
   redirect(`${back}${back.includes("?") ? "&" : "?"}saved=1`);
 }
@@ -107,10 +112,11 @@ export async function deleteSheet(fd: FormData) {
 // ---------- markups & scale: called straight from the viewer ----------
 export async function addMarkup(projectId: number, sheetId: number, kind: string, data: Record<string, unknown>, color: string) {
   const { u } = await projectAction(projectId, "edit");
-  if (!KINDS.includes(kind)) throw new Error("Unknown markup");
-  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Bad colour");
-  if (!(await q1("SELECT 1 FROM plan_sheets WHERE id = $1 AND project_id = $2", [sheetId, projectId]))) throw new Error("Sheet not found");
-  if (JSON.stringify(data).length > 60000) throw new Error("Markup too large");
+  const { t } = await getT();
+  if (!KINDS.includes(kind)) throw new Error(t("Unknown markup"));
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error(t("Bad colour"));
+  if (!(await q1("SELECT 1 FROM plan_sheets WHERE id = $1 AND project_id = $2", [sheetId, projectId]))) throw new Error(t("Sheet not found"));
+  if (JSON.stringify(data).length > 60000) throw new Error(t("Markup too large"));
   await q("INSERT INTO plan_markups (sheet_id, kind, data, color, created_by) VALUES ($1,$2,$3,$4,$5)", [sheetId, kind, JSON.stringify(data), color, u.uid]);
 }
 export async function deleteMarkup(projectId: number, sheetId: number, markupId: number) {
@@ -123,6 +129,7 @@ export async function clearMarkups(projectId: number, sheetId: number) {
 }
 export async function setScale(projectId: number, sheetId: number, widthsPerMetre: number | null) {
   await projectAction(projectId, "edit");
-  if (widthsPerMetre !== null && !(widthsPerMetre > 0 && isFinite(widthsPerMetre))) throw new Error("Bad scale");
+  const { t } = await getT();
+  if (widthsPerMetre !== null && !(widthsPerMetre > 0 && isFinite(widthsPerMetre))) throw new Error(t("Bad scale"));
   await q("UPDATE plan_sheets SET scale_ppu = $3 WHERE id = $1 AND project_id = $2", [sheetId, projectId, widthsPerMetre]);
 }

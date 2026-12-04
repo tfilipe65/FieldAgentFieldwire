@@ -6,6 +6,7 @@ import { tradesOf } from "@/lib/records";
 import { dmy, today } from "@/lib/fmt";
 import { SUBMITTAL_DONE, SUBMITTAL_KINDS, SUBMITTAL_STATUSES, optOf } from "@/lib/controls";
 import { createSubmittal } from "@/app/actions/submittals";
+import { getT } from "@/lib/i18n/server";
 import { AutoForm } from "@/app/ui/AutoForm";
 import { Avatar, Badge, OptBadge, Flash, Hidden, href, sv, type SP } from "@/app/ui/bits";
 import { SubmittalFields } from "./SubmittalFields";
@@ -19,6 +20,7 @@ export default async function Submittals({ params, searchParams }: { params: Pro
   const { id } = await params;
   const sp = await searchParams;
   const { u, p, canEdit } = await projectPage(id);
+  const { t } = await getT();
   const status = sv(sp, "status") || "active", trade = Number(sv(sp, "trade")) || 0, ball = sv(sp, "ball"), search = sv(sp, "q");
   const conds = ["s.project_id = $1"]; const args: unknown[] = [p.id];
   const add = (v: unknown) => { args.push(v); return `$${args.length}`; };
@@ -35,30 +37,30 @@ export default async function Submittals({ params, searchParams }: { params: Pro
     tradesOf(p.id), assignable(p.id)]);
   const base = `/projects/${p.id}/submittals`;
   const t0 = today();
-  const kindLabel = (k: string) => SUBMITTAL_KINDS.find(([x]) => x === k)?.[1] ?? k;
+  const kindLabel = (k: string) => t(SUBMITTAL_KINDS.find(([x]) => x === k)?.[1] ?? k);
   const live = (r: Row) => !SUBMITTAL_DONE.includes(r.status);
 
   return (
     <>
       <div className="page-head">
-        <h1>Submittals</h1><span className="muted">{rows.length} shown</span>
-        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })} style={{ marginLeft: "auto" }}>+ New submittal</Link>}
+        <h1>{t("Submittals")}</h1><span className="muted">{t("{n} shown", { n: rows.length })}</span>
+        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })} style={{ marginLeft: "auto" }}>{t("+ New submittal")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
         <AutoForm className="filters">
-          <input className="search" type="search" name="q" defaultValue={search} placeholder="Search title, spec section or #number" />
+          <input className="search" type="search" name="q" defaultValue={search} placeholder={t("Search title, spec section or #number")} />
           <select name="status" defaultValue={status}>
-            <option value="active">Still in progress</option><option value="all">All statuses</option>
-            {SUBMITTAL_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            <option value="active">{t("Still in progress")}</option><option value="all">{t("All statuses")}</option>
+            {SUBMITTAL_STATUSES.map((s) => <option key={s.key} value={s.key}>{t(s.label)}</option>)}
           </select>
-          <select name="ball" defaultValue={ball}><option value="">Anyone&apos;s court</option><option value="me">Ball in my court</option></select>
-          <select name="trade" defaultValue={trade || ""}><option value="">All trades</option>{trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-          {(sp.q || sp.status || sp.ball || sp.trade) && <Link className="btn ghost sm" href={base}>Clear</Link>}
+          <select name="ball" defaultValue={ball}><option value="">{t("Anyone's court")}</option><option value="me">{t("Ball in my court")}</option></select>
+          <select name="trade" defaultValue={trade || ""}><option value="">{t("All trades")}</option>{trades.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          {(sp.q || sp.status || sp.ball || sp.trade) && <Link className="btn ghost sm" href={base}>{t("Clear")}</Link>}
         </AutoForm>
-        {rows.length === 0 ? <div className="empty">No submittals here. {canEdit && "Track shop drawings, product data and samples through review, from submission to approval."}</div> : (
+        {rows.length === 0 ? <div className="empty">{t("No submittals here.")} {canEdit && t("Track shop drawings, product data and samples through review, from submission to approval.")}</div> : (
           <table className="t">
-            <thead><tr><th>#</th><th>Spec</th><th>Title</th><th>Type</th><th>Rev</th><th>Status</th><th>Ball in court</th><th>Trade</th><th>Review due</th><th>Needed on site</th></tr></thead>
+            <thead><tr><th>#</th><th>{t("Spec")}</th><th>{t("Title")}</th><th>{t("Type")}</th><th>{t("Rev")}</th><th>{t("Status")}</th><th>{t("Ball in court")}</th><th>{t("Trade")}</th><th>{t("Review due")}</th><th>{t("Needed on site")}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
@@ -83,9 +85,9 @@ export default async function Submittals({ params, searchParams }: { params: Pro
         <div className="modal-bg">
           <form action={createSubmittal} className="modal">
             <Hidden values={{ project_id: p.id }} />
-            <h2>New submittal</h2>
+            <h2>{t("New submittal")}</h2>
             <SubmittalFields people={people} trades={trades} />
-            <div className="row" style={{ marginTop: 14 }}><button>Create submittal</button><Link className="btn ghost" href={href(base, sp, { new: null })}>Cancel</Link></div>
+            <div className="row" style={{ marginTop: 14 }}><button>{t("Create submittal")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{t("Cancel")}</Link></div>
           </form>
         </div>
       )}

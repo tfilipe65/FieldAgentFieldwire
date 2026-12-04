@@ -1,4 +1,7 @@
 "use client";
+import { useT } from "@/lib/i18n/client";
+
 export function PrintButton({ label = "Print / Save as PDF" }: { label?: string }) {
-  return <button onClick={() => window.print()}>{label}</button>;
+  const { t } = useT();
+  return <button onClick={() => window.print()}>{t(label)}</button>;
 }

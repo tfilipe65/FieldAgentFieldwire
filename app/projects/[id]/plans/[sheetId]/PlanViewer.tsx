@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { STATUSES, statusOf } from "@/lib/status";
 import { createTask, movePin } from "@/app/actions/tasks";
 import { addMarkup, clearMarkups, deleteMarkup, setScale } from "@/app/actions/plans";
+import { useT } from "@/lib/i18n/client";
 
 export type Pin = { id: number; number: number; title: string; status: string; x: number; y: number; assignee: string | null };
 export type Mark = { id: number; kind: string; color: string; data: { x1?: number; y1?: number; x2?: number; y2?: number; x?: number; y?: number; text?: string; pts?: [number, number][] } };
@@ -21,6 +22,7 @@ export function PlanViewer(props: {
 }) {
   const { projectId, sheetId, imageUrl, ghostUrl, pins, markups, canEdit, scalePpu } = props;
   const router = useRouter();
+  const { t, tag } = useT();
   const box = useRef<HTMLDivElement>(null);
   const imgEl = useRef<HTMLImageElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -191,7 +193,7 @@ export function PlanViewer(props: {
     if (p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1) return;
     if (tool === "pin" && canEdit) setPopup({ kind: "new", at: p });
     else if (tool === "text" && canEdit) {
-      const text = window.prompt("Text for the markup");
+      const text = window.prompt(t("Text for the markup"));
       if (text) saveMark("text", { x: p.x, y: p.y, text });
     } else if (tool === "measure" || tool === "calibrate") {
       if (!measure || measure.b) { setMeasure({ a: p, b: null }); setMsg(null); return; }
@@ -199,13 +201,13 @@ export function PlanViewer(props: {
       setMeasure({ a: measure.a, b });
       const d = dist(measure.a, b);
       if (tool === "measure") {
-        setMsg(scalePpu ? `Length: ${(d / scalePpu).toFixed(2)} m` : `Not calibrated yet. Use Set scale first. (${(d * 100).toFixed(1)}% of the sheet width)`);
+        setMsg(scalePpu ? t("Length: {len} m", { len: (d / scalePpu).toLocaleString(tag, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) : t("Not calibrated yet. Use Set scale first. ({pct}% of the sheet width)", { pct: (d * 100).toLocaleString(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
       } else if (canEdit) {
-        const v = window.prompt("Real length of that line in metres");
+        const v = window.prompt(t("Real length of that line in metres"));
         const m = v ? Number(v.replace(",", ".")) : NaN;
         if (m > 0) {
           startT(async () => { await setScale(projectId, sheetId, d / m); router.refresh(); });
-          setMsg(`Scale set: ${m} m. Now measure anything on this sheet.`);
+          setMsg(t("Scale set: {m} m. Now measure anything on this sheet.", { m }));
           setTool("measure");
         }
       }
@@ -253,8 +255,8 @@ export function PlanViewer(props: {
   const popTask = popup?.kind === "task" ? pins.find((p) => p.id === popup.id) : null;
   const pos = popup && size ? (popup.kind === "new" ? toScreen(popup.at) : popTask ? toScreen(dragPin?.id === popTask.id ? dragPin : popTask) : null) : null;
   const hints: Partial<Record<Tool, string>> = {
-    pin: "Click the plan where the task is", rect: "Drag to draw a rectangle", ellipse: "Drag to draw an ellipse", line: "Drag to draw a line", arrow: "Drag to draw an arrow",
-    text: "Click to place text", pen: "Draw freehand", measure: "Click two points to measure", calibrate: "Click both ends of a known length",
+    pin: t("Click the plan where the task is"), rect: t("Drag to draw a rectangle"), ellipse: t("Drag to draw an ellipse"), line: t("Drag to draw a line"), arrow: t("Drag to draw an arrow"),
+    text: t("Click to place text"), pen: t("Draw freehand"), measure: t("Click two points to measure"), calibrate: t("Click both ends of a known length"),
   };
   const T = (t: Tool, label: string, edit = false) => (
     <button key={t} className={`tbtn${tool === t ? " on" : ""}`} disabled={edit && !canEdit} onClick={() => { setTool(t); setPopup(null); setMeasure(null); setMsg(null); }}>{label}</button>
@@ -263,21 +265,21 @@ export function PlanViewer(props: {
   return (
     <div className="viewer">
       <div className="vtool noprint">
-        {T("pan", "✋ Select")}{T("pin", "📍 Add task", true)}
+        {T("pan", t("✋ Select"))}{T("pin", t("📍 Add task"), true)}
         <span className="vsep" />
         {T("rect", "▭", true)}{T("ellipse", "◯", true)}{T("line", "╱", true)}{T("arrow", "➚", true)}{T("pen", "✎", true)}{T("text", "T", true)}
         <span className="vsep" />
-        {canEdit && COLORS.map((c) => <button key={c} className={`sw${color === c ? " on" : ""}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={`Colour ${c}`} />)}
+        {canEdit && COLORS.map((c) => <button key={c} className={`sw${color === c ? " on" : ""}`} style={{ background: c }} onClick={() => setColor(c)} aria-label={t("Colour {c}", { c })} />)}
         <span className="vsep" />
-        {T("measure", "📏 Measure")}{T("calibrate", "Set scale", true)}
+        {T("measure", t("📏 Measure"))}{T("calibrate", t("Set scale"), true)}
         {sel !== null && canEdit && (
-          <button className="tbtn" onClick={() => { const id = sel; setSel(null); setPending((p) => p.filter((m) => m.id !== id)); startT(async () => { await deleteMarkup(projectId, sheetId, id); router.refresh(); }); }}>🗑 Delete markup</button>
+          <button className="tbtn" onClick={() => { const id = sel; setSel(null); setPending((p) => p.filter((m) => m.id !== id)); startT(async () => { await deleteMarkup(projectId, sheetId, id); router.refresh(); }); }}>{t("🗑 Delete markup")}</button>
         )}
         {canEdit && markups.length > 0 && (
-          <button className="tbtn" onClick={() => { if (confirm("Remove every markup on this sheet?")) startT(async () => { await clearMarkups(projectId, sheetId); router.refresh(); }); }}>Clear markups</button>
+          <button className="tbtn" onClick={() => { if (confirm(t("Remove every markup on this sheet?"))) startT(async () => { await clearMarkups(projectId, sheetId); router.refresh(); }); }}>{t("Clear markups")}</button>
         )}
         {ghostUrl && (
-          <label className="row small" style={{ marginLeft: 8, gap: 6 }}>Compare overlay
+          <label className="row small" style={{ marginLeft: 8, gap: 6 }}>{t("Compare overlay")}
             <input type="range" min="0.1" max="1" step="0.05" value={ghostOpacity} onChange={(e) => setGhostOpacity(Number(e.target.value))} /></label>
         )}
         {msg && <span className="small" style={{ marginLeft: 8, fontWeight: 600 }}>{msg}</span>}
@@ -286,11 +288,11 @@ export function PlanViewer(props: {
       <div ref={box} className={`canvas${tool !== "pan" ? (tool === "pin" ? " pin" : " draw") : ""}`}
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={onClick}>
         {props.isPdf ? (
-          <iframe src={props.sheetUrl} style={{ width: "100%", height: "100%", border: 0 }} title="Plan PDF" />
+          <iframe src={props.sheetUrl} style={{ width: "100%", height: "100%", border: 0 }} title={t("Plan PDF")} />
         ) : imageUrl && (
           <div className="stage" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})`, width: size?.w, height: size?.h }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img ref={imgEl} className="plan" src={imageUrl} alt="Plan" draggable={false} onLoad={(e) => { const i = e.currentTarget; setSize({ w: i.naturalWidth || 1400, h: i.naturalHeight || 800 }); }}
+            <img ref={imgEl} className="plan" src={imageUrl} alt={t("Plan")} draggable={false} onLoad={(e) => { const i = e.currentTarget; setSize({ w: i.naturalWidth || 1400, h: i.naturalHeight || 800 }); }}
               style={{ width: size?.w, height: size?.h }} />
             {size && ghostUrl && (
               // eslint-disable-next-line @next/next/no-img-element
@@ -323,16 +325,16 @@ export function PlanViewer(props: {
             })}
           </div>
         )}
-        {!props.isPdf && !imageUrl && <div className="empty" style={{ margin: 40 }}>This sheet has no file.</div>}
+        {!props.isPdf && !imageUrl && <div className="empty" style={{ margin: 40 }}>{t("This sheet has no file.")}</div>}
 
         {!props.isPdf && tool !== "pan" && hints[tool] && <div className="hint">{hints[tool]}</div>}
-        {props.isPdf && <div className="hint" style={{ background: "rgba(214,52,58,.92)" }}>PDF sheets can be viewed but not pinned. Upload the sheet as an image (PNG/JPG) to use pins and markups.</div>}
-        <div className="legend noprint">{STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}</div>
+        {props.isPdf && <div className="hint" style={{ background: "rgba(214,52,58,.92)" }}>{t("PDF sheets can be viewed but not pinned. Upload the sheet as an image (PNG/JPG) to use pins and markups.")}</div>}
+        <div className="legend noprint">{STATUSES.map((s) => <span key={s.key}><i style={{ background: s.color }} />{t(s.label)}</span>)}</div>
         {!props.isPdf && (
           <div className="zoomctl noprint">
-            <button onClick={() => box.current && zoomAt(1.3, box.current.clientWidth / 2, box.current.clientHeight / 2)} aria-label="Zoom in">+</button>
-            <button onClick={() => box.current && zoomAt(1 / 1.3, box.current.clientWidth / 2, box.current.clientHeight / 2)} aria-label="Zoom out">−</button>
-            <button onClick={() => fit()} aria-label="Fit to screen" style={{ fontSize: 12 }}>Fit</button>
+            <button onClick={() => box.current && zoomAt(1.3, box.current.clientWidth / 2, box.current.clientHeight / 2)} aria-label={t("Zoom in")}>+</button>
+            <button onClick={() => box.current && zoomAt(1 / 1.3, box.current.clientWidth / 2, box.current.clientHeight / 2)} aria-label={t("Zoom out")}>−</button>
+            <button onClick={() => fit()} aria-label={t("Fit to screen")} style={{ fontSize: 12 }}>{t("Fit")}</button>
           </div>
         )}
 
@@ -347,24 +349,24 @@ export function PlanViewer(props: {
                 <input type="hidden" name="pin_y" value={popup.at.y} />
                 <input type="hidden" name="back" value={`/projects/${projectId}/plans/${sheetId}`} />
                 <input type="hidden" name="stay" value="1" />
-                <b>New task on this plan</b>
-                <input name="title" placeholder="Task name (#tag @person)" required autoFocus />
+                <b>{t("New task on this plan")}</b>
+                <input name="title" placeholder={t("Task name (#tag @person)")} required autoFocus />
                 <div className="row">
-                  <select name="status" defaultValue="p2" style={{ flex: 1 }}>{STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}</select>
-                  <select name="category_id" defaultValue="" style={{ flex: 1 }}><option value="">Category</option>{props.cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+                  <select name="status" defaultValue="p2" style={{ flex: 1 }}>{STATUSES.map((s) => <option key={s.key} value={s.key}>{t(s.label)}</option>)}</select>
+                  <select name="category_id" defaultValue="" style={{ flex: 1 }}><option value="">{t("Category")}</option>{props.cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
                 </div>
-                <select name="assignee_id" defaultValue=""><option value="">Unassigned</option>{props.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-                <select name="location_id" defaultValue=""><option value="">Location</option>{props.locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.name}</option>)}</select>
-                <input type="date" name="end_date" title="Due date" />
-                <div className="row"><button>Create</button><button type="button" className="ghost" onClick={() => setPopup(null)}>Cancel</button></div>
+                <select name="assignee_id" defaultValue=""><option value="">{t("Unassigned")}</option>{props.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select name="location_id" defaultValue=""><option value="">{t("Location")}</option>{props.locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.name}</option>)}</select>
+                <input type="date" name="end_date" title={t("Due date")} />
+                <div className="row"><button>{t("Create")}</button><button type="button" className="ghost" onClick={() => setPopup(null)}>{t("Cancel")}</button></div>
               </form>
             ) : popTask ? (
               <div style={{ display: "grid", gap: 8 }}>
                 <div><span className="muted">#{popTask.number}</span> <b>{popTask.title}</b></div>
-                <div className="row"><span className="status" style={{ borderColor: statusOf(popTask.status).color, color: statusOf(popTask.status).color }}><i style={{ background: statusOf(popTask.status).color }} />{statusOf(popTask.status).label}</span>
+                <div className="row"><span className="status" style={{ borderColor: statusOf(popTask.status).color, color: statusOf(popTask.status).color }}><i style={{ background: statusOf(popTask.status).color }} />{t(statusOf(popTask.status).label)}</span>
                   {popTask.assignee && <span className="muted small">{popTask.assignee}</span>}</div>
-                <div className="row"><Link className="btn sm" href={`/projects/${projectId}/tasks/${popTask.id}`}>Open task</Link><button className="ghost sm" onClick={() => setPopup(null)}>Close</button></div>
-                {canEdit && <span className="muted small">Drag the pin to move it.</span>}
+                <div className="row"><Link className="btn sm" href={`/projects/${projectId}/tasks/${popTask.id}`}>{t("Open task")}</Link><button className="ghost sm" onClick={() => setPopup(null)}>{t("Close")}</button></div>
+                {canEdit && <span className="muted small">{t("Drag the pin to move it.")}</span>}
               </div>
             ) : null}
           </div>

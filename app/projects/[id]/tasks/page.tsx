@@ -8,6 +8,7 @@ import { AutoForm } from "@/app/ui/AutoForm";
 import { Flash, Hidden, StatusBadge, href, sv, type SP } from "@/app/ui/bits";
 import { GanttChart, type GanttMark } from "@/app/ui/Gantt";
 import { q } from "@/lib/db";
+import { getT } from "@/lib/i18n/server";
 import { Board } from "./Board";
 import { TaskFields } from "./TaskFields";
 
@@ -17,6 +18,7 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
   const { id } = await params;
   const sp = await searchParams;
   const { u, p, canEdit } = await projectPage(id);
+  const { t: tr } = await getT();
   const view = VIEWS.some((v) => v.k === sv(sp, "view")) ? sv(sp, "view") : "list";
   const filter = { status: sv(sp, "status") || (view === "board" ? "all" : "open"), category: sv(sp, "category"), assignee: sv(sp, "assignee"), location: sv(sp, "location"), tag: sv(sp, "tag"), q: sv(sp, "q"), due: sv(sp, "due") };
   const { where, args } = await taskWhere(p.id, filter, u.uid);
@@ -35,50 +37,50 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
   return (
     <>
       <div className="page-head">
-        <h1>Tasks</h1>
-        <span className="muted">{rows.length} shown</span>
+        <h1>{tr("Tasks")}</h1>
+        <span className="muted">{tr("{n} shown", { n: rows.length })}</span>
         <div className="tabs">
-          {VIEWS.map((v) => <Link key={v.k} href={href(base, sp, { view: v.k, new: null })} className={view === v.k ? "on" : ""}>{v.l}</Link>)}
+          {VIEWS.map((v) => <Link key={v.k} href={href(base, sp, { view: v.k, new: null })} className={view === v.k ? "on" : ""}>{tr(v.l)}</Link>)}
         </div>
-        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>+ New task</Link>}
+        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>{tr("+ New task")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} />
         <AutoForm className="filters">
           <input type="hidden" name="view" value={view} />
-          <input className="search" type="search" name="q" defaultValue={filter.q} placeholder="Search tasks or #number" />
-          <select name="status" defaultValue={filter.status} title="Status">
-            <option value="open">Open (P1 P2 P3)</option><option value="all">All statuses</option>
-            {STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          <input className="search" type="search" name="q" defaultValue={filter.q} placeholder={tr("Search tasks or #number")} />
+          <select name="status" defaultValue={filter.status} title={tr("Status")}>
+            <option value="open">{tr("Open (P1 P2 P3)")}</option><option value="all">{tr("All statuses")}</option>
+            {STATUSES.map((s) => <option key={s.key} value={s.key}>{tr(s.label)}</option>)}
           </select>
-          <select name="category" defaultValue={filter.category} title="Category">
-            <option value="">All categories</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="none">No category</option>
+          <select name="category" defaultValue={filter.category} title={tr("Category")}>
+            <option value="">{tr("All categories")}</option>{cats.map((c) => <option key={c.id} value={c.id}>{tr(c.name)}</option>)}<option value="none">{tr("No category")}</option>
           </select>
-          <select name="assignee" defaultValue={filter.assignee} title="Assigned to">
-            <option value="">Anyone</option><option value="me">Assigned to me</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="none">Unassigned</option>
+          <select name="assignee" defaultValue={filter.assignee} title={tr("Assigned to")}>
+            <option value="">{tr("Anyone")}</option><option value="me">{tr("Assigned to me")}</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}<option value="none">{tr("Unassigned")}</option>
           </select>
-          <select name="location" defaultValue={filter.location} title="Location">
-            <option value="">All locations</option>{locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.name}</option>)}
+          <select name="location" defaultValue={filter.location} title={tr("Location")}>
+            <option value="">{tr("All locations")}</option>{locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.name}</option>)}
           </select>
-          <select name="tag" defaultValue={filter.tag} title="Tag">
-            <option value="">All tags</option>{tags.map((t) => <option key={t.id} value={t.id}>#{t.name}</option>)}
+          <select name="tag" defaultValue={filter.tag} title={tr("Tag")}>
+            <option value="">{tr("All tags")}</option>{tags.map((t) => <option key={t.id} value={t.id}>#{t.name}</option>)}
           </select>
-          <select name="due" defaultValue={filter.due} title="Due"><option value="">Any due date</option><option value="overdue">Overdue</option></select>
-          <noscript><button>Apply</button></noscript>
-          {(sp.q || sp.category || sp.assignee || sp.location || sp.tag || sp.due || sp.status) && <Link className="btn ghost sm" href={href(base, {}, { view })}>Clear</Link>}
+          <select name="due" defaultValue={filter.due} title={tr("Due")}><option value="">{tr("Any due date")}</option><option value="overdue">{tr("Overdue")}</option></select>
+          <noscript><button>{tr("Apply")}</button></noscript>
+          {(sp.q || sp.category || sp.assignee || sp.location || sp.tag || sp.due || sp.status) && <Link className="btn ghost sm" href={href(base, {}, { view })}>{tr("Clear")}</Link>}
         </AutoForm>
 
         {view === "list" && (
-          rows.length === 0 ? <div className="empty">No tasks match. {canEdit && "Use + New task, or drop a pin on a plan."}</div> : (
+          rows.length === 0 ? <div className="empty">{tr("No tasks match.")} {canEdit && tr("Use + New task, or drop a pin on a plan.")}</div> : (
             <table className="t">
-              <thead><tr><th>#</th><th>Task</th><th>Status</th><th>Category</th><th>Assigned</th><th>Location</th><th>Tags</th><th>Start</th><th>Due</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th>{tr("Task")}</th><th>{tr("Status")}</th><th>{tr("Category")}</th><th>{tr("Assigned")}</th><th>{tr("Location")}</th><th>{tr("Tags")}</th><th>{tr("Start")}</th><th>{tr("Due")}</th><th></th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="muted">{r.number}</td>
-                    <td><Link href={`${base}/${r.id}`}><b>{r.title}</b></Link>{r.sheet_id && <span className="muted small" title="Pinned on a plan"> 📍{r.sheet_number}</span>}</td>
+                    <td><Link href={`${base}/${r.id}`}><b>{r.title}</b></Link>{r.sheet_id && <span className="muted small" title={tr("Pinned on a plan")}> 📍{r.sheet_number}</span>}</td>
                     <td><StatusBadge s={r.status} /></td>
-                    <td>{r.category && <span className="chip cat" style={{ background: r.category_color ?? undefined }}>{r.category}</span>}</td>
+                    <td>{r.category && <span className="chip cat" style={{ background: r.category_color ?? undefined }}>{tr(r.category)}</span>}</td>
                     <td>{r.assignee}</td>
                     <td className="muted small">{r.location_id ? locPath.get(r.location_id) : ""}</td>
                     <td>{(r.tags ?? []).map((g) => <span key={g} className="chip tag" style={{ marginRight: 3 }}>#{g}</span>)}</td>
@@ -101,9 +103,15 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
         )}
 
         {view === "calendar" && <Calendar rows={rows} base={base} sp={sp} />}
+        {view === "gantt" && canEdit && (
+          <div className="row noprint" style={{ marginBottom: 10 }}>
+            <Link className="btn ghost sm" href={`/projects/${p.id}/schedule`}>{tr("Open the Schedule")}</Link>
+            <span className="muted small">{tr("This chart shows the field tasks. The programme, with phases and resources, is on the Schedule page.")}</span>
+          </div>
+        )}
         {view === "gantt" && (
-          <GanttChart head="Task" marks={marks} addMilestoneHref={canEdit ? `/projects/${p.id}/milestones?new=1` : undefined}
-            empty="Give tasks a start and due date and they appear here. Milestones show up too."
+          <GanttChart head={tr("Task")} marks={marks} addMilestoneHref={canEdit ? `/projects/${p.id}/milestones?new=1` : undefined}
+            empty={tr("Give tasks a start and due date and they appear here. Milestones show up too.")}
             rows={rows.filter((r) => r.start_date || r.end_date).map((r) => ({
               key: String(r.id), start: r.start_date, end: r.end_date, color: statusOf(r.status).color,
               label: <Link href={`${base}/${r.id}`} style={{ textDecoration: "none" }}><span className="muted">#{r.number}</span> {r.title}</Link>,
@@ -115,9 +123,9 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
         <div className="modal-bg">
           <form action={createTask} className="modal">
             <Hidden values={{ project_id: p.id, back: href(base, sp, { new: null }) }} />
-            <h2>New task</h2>
+            <h2>{tr("New task")}</h2>
             <TaskFields newTask cats={cats} locs={locs} people={people} />
-            <div className="row" style={{ marginTop: 14 }}><button>Create task</button><Link className="btn ghost" href={href(base, sp, { new: null })}>Cancel</Link></div>
+            <div className="row" style={{ marginTop: 14 }}><button>{tr("Create task")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{tr("Cancel")}</Link></div>
           </form>
         </div>
       )}
@@ -125,7 +133,8 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
   );
 }
 
-function Calendar({ rows, base, sp }: { rows: TaskRow[]; base: string; sp: SP }) {
+async function Calendar({ rows, base, sp }: { rows: TaskRow[]; base: string; sp: SP }) {
+  const { t: tr, tag } = await getT();
   const m = /^\d{4}-\d{2}$/.test(sv(sp, "m")) ? sv(sp, "m") : today().slice(0, 7);
   const [y, mo] = m.split("-").map(Number);
   const first = new Date(y, mo - 1, 1);
@@ -141,13 +150,13 @@ function Calendar({ rows, base, sp }: { rows: TaskRow[]; base: string; sp: SP })
     <div className="stack">
       <div className="row">
         <Link className="btn ghost sm" href={href(base, sp, { m: prev })}>‹</Link>
-        <b style={{ minWidth: 150, textAlign: "center" }}>{first.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</b>
+        <b style={{ minWidth: 150, textAlign: "center" }}>{first.toLocaleDateString(tag, { month: "long", year: "numeric" })}</b>
         <Link className="btn ghost sm" href={href(base, sp, { m: next })}>›</Link>
-        <Link className="btn ghost sm" href={href(base, sp, { m: null })}>Today</Link>
-        <span className="muted small">Tasks appear on their due date{noDate > 0 && ` · ${noDate} without a due date not shown`}</span>
+        <Link className="btn ghost sm" href={href(base, sp, { m: null })}>{tr("Today")}</Link>
+        <span className="muted small">{tr("Tasks appear on their due date")}{noDate > 0 && ` · ${tr("{n} without a due date not shown", { n: noDate })}`}</span>
       </div>
       <div className="cal">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="dow">{d}</div>)}
+        {Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(tag, { weekday: "short" })).map((d, i) => <div key={i} className="dow">{d}</div>)}
         {days.map((d) => {
           const key = iso(d);
           const list = byDay.get(key) ?? [];
@@ -157,7 +166,7 @@ function Calendar({ rows, base, sp }: { rows: TaskRow[]; base: string; sp: SP })
               {list.slice(0, 4).map((r) => (
                 <Link key={r.id} href={`${base}/${r.id}`} className="ev" style={{ "--c": statusOf(r.status).color } as React.CSSProperties} title={r.title}>#{r.number} {r.title}</Link>
               ))}
-              {list.length > 4 && <span className="muted small">+{list.length - 4} more</span>}
+              {list.length > 4 && <span className="muted small">{tr("+{n} more", { n: list.length - 4 })}</span>}
             </div>
           );
         })}

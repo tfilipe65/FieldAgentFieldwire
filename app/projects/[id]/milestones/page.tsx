@@ -7,6 +7,7 @@ import { achieveMilestone, deleteMilestone, saveMilestone } from "@/app/actions/
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { GanttChart, type GanttMark, type GanttRow } from "@/app/ui/Gantt";
 import { Flash, Hidden, StatusBadge, sv, type SP } from "@/app/ui/bits";
+import { getT } from "@/lib/i18n/server";
 
 type Ms = { id: number; name: string; due_date: string; completed_on: string | null; color: string; notes: string | null };
 type Linked = { milestone_id: number; id: number; number: number; title: string; status: string; start_date: string | null; end_date: string | null };
@@ -15,6 +16,7 @@ export default async function Milestones({ params, searchParams }: { params: Pro
   const { id } = await params;
   const sp = await searchParams;
   const { p, canEdit } = await projectPage(id);
+  const { t: tr } = await getT();
   const [ms, linked, tasks] = await Promise.all([
     q<Ms>("SELECT id, name, due_date, completed_on, color, notes FROM milestones WHERE project_id = $1 ORDER BY due_date, id", [p.id]),
     q<Linked>(
@@ -47,20 +49,20 @@ export default async function Milestones({ params, searchParams }: { params: Pro
   return (
     <>
       <div className="page-head">
-        <h1>Milestones</h1>
-        <span className="muted">{ms.filter((m) => m.completed_on).length}/{ms.length} achieved{next && ` · next: ${next.name} on ${dmy(next.due_date)}`}</span>
-        <Link className="btn ghost sm" href={`${tasksBase}?view=gantt`}>Open task Gantt</Link>
-        {canEdit && <Link className="btn" href={`${base}?new=1`} style={{ marginLeft: "auto" }}>+ New milestone</Link>}
+        <h1>{tr("Milestones")}</h1>
+        <span className="muted">{tr("{n}/{total} achieved", { n: ms.filter((m) => m.completed_on).length, total: ms.length })}{next && ` · ${tr("next: {name} on {date}", { name: next.name, date: dmy(next.due_date) })}`}</span>
+        <Link className="btn ghost sm" href={`${tasksBase}?view=gantt`}>{tr("Open task Gantt")}</Link>
+        {canEdit && <Link className="btn" href={`${base}?new=1`} style={{ marginLeft: "auto" }}>{tr("+ New milestone")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Saved." />
         {ms.length === 0 ? (
-          <div className="empty">No milestones yet. Add the key dates (foundations complete, roof on, first fix, handover) and link tasks to them. They appear as diamonds on the task Gantt.</div>
+          <div className="empty">{tr("No milestones yet. Add the key dates (foundations complete, roof on, first fix, handover) and link tasks to them. They appear as diamonds on the task Gantt.")}</div>
         ) : (
           <div className="stack">
-            <GanttChart head="Milestone" marks={marks} rows={rows} empty="" />
+            <GanttChart head={tr("Milestone")} marks={marks} rows={rows} empty="" />
             <table className="t">
-              <thead><tr><th></th><th>Milestone</th><th>Due</th><th>Status</th><th>Linked tasks</th><th>Progress</th><th></th></tr></thead>
+              <thead><tr><th></th><th>{tr("Milestone")}</th><th>{tr("Due")}</th><th>{tr("Status")}</th><th>{tr("Linked tasks")}</th><th>{tr("Progress")}</th><th></th></tr></thead>
               <tbody>
                 {ms.map((m) => {
                   const ls = linkedTo(m.id), n = ls.filter(done).length, st = state(m);
@@ -71,17 +73,17 @@ export default async function Milestones({ params, searchParams }: { params: Pro
                       <td><b>{m.name}</b>{m.notes && <div className="muted small">{m.notes}</div>}</td>
                       <td className={st === "late" ? "overdue" : ""}>{dmy(m.due_date)}</td>
                       <td>
-                        {st === "done" && <span className="chip" style={{ background: "#dff3e5", color: "#1c7a37" }}>Achieved {dmy(m.completed_on)}</span>}
-                        {st === "late" && <span className="chip" style={{ background: "#fde8e9", color: "#d6343a" }}>{-days} day{days === -1 ? "" : "s"} late</span>}
-                        {st === "open" && <span className="chip">{days === 0 ? "Today" : `in ${days} day${days === 1 ? "" : "s"}`}</span>}
+                        {st === "done" && <span className="chip" style={{ background: "#dff3e5", color: "#1c7a37" }}>{tr("Achieved {date}", { date: dmy(m.completed_on) })}</span>}
+                        {st === "late" && <span className="chip" style={{ background: "#fde8e9", color: "#d6343a" }}>{days === -1 ? tr("1 day late") : tr("{n} days late", { n: -days })}</span>}
+                        {st === "open" && <span className="chip">{days === 0 ? tr("Today") : days === 1 ? tr("in 1 day") : tr("in {n} days", { n: days })}</span>}
                       </td>
-                      <td className="small">{ls.length === 0 ? <span className="muted">none linked</span> : ls.map((l) => <div key={l.id}><Link href={`${tasksBase}/${l.id}`}>#{l.number} {l.title}</Link> <StatusBadge s={l.status} /></div>)}</td>
-                      <td style={{ minWidth: 110 }}>{ls.length > 0 && <><div className="progress"><div style={{ width: `${(n / ls.length) * 100}%` }} /></div><span className="muted small">{n}/{ls.length} tasks done</span></>}</td>
+                      <td className="small">{ls.length === 0 ? <span className="muted">{tr("none linked")}</span> : ls.map((l) => <div key={l.id}><Link href={`${tasksBase}/${l.id}`}>#{l.number} {l.title}</Link> <StatusBadge s={l.status} /></div>)}</td>
+                      <td style={{ minWidth: 110 }}>{ls.length > 0 && <><div className="progress"><div style={{ width: `${(n / ls.length) * 100}%` }} /></div><span className="muted small">{tr("{n}/{total} tasks done", { n, total: ls.length })}</span></>}</td>
                       <td className="n" style={{ whiteSpace: "nowrap" }}>
                         {canEdit && (
                           <span className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                            <form action={achieveMilestone}><Hidden values={{ project_id: p.id, id: m.id, reopen: m.completed_on ? "1" : "" }} /><button className="ghost sm">{m.completed_on ? "Reopen" : "Mark achieved"}</button></form>
-                            <Link className="btn ghost sm" href={`${base}?edit=${m.id}`}>Edit</Link>
+                            <form action={achieveMilestone}><Hidden values={{ project_id: p.id, id: m.id, reopen: m.completed_on ? "1" : "" }} /><button className="ghost sm">{m.completed_on ? tr("Reopen") : tr("Mark achieved")}</button></form>
+                            <Link className="btn ghost sm" href={`${base}?edit=${m.id}`}>{tr("Edit")}</Link>
                           </span>
                         )}
                       </td>
@@ -99,16 +101,16 @@ export default async function Milestones({ params, searchParams }: { params: Pro
           <div className="modal narrow">
             <form action={saveMilestone}>
               <Hidden values={{ project_id: p.id, id: editing?.id }} />
-              <h2>{editing ? "Edit milestone" : "New milestone"}</h2>
+              <h2>{editing ? tr("Edit milestone") : tr("New milestone")}</h2>
               <div className="fields">
-                <label className="f wide"><span>Name</span><input name="name" required autoFocus defaultValue={editing?.name} placeholder="Roof watertight" /></label>
-                <label className="f"><span>Due date</span><input type="date" name="due_date" required defaultValue={editing?.due_date} /></label>
-                <label className="f"><span>Colour</span><input type="color" name="color" defaultValue={editing?.color ?? "#8e4ec6"} style={{ height: 34, padding: 2 }} /></label>
-                {editing && <label className="f"><span>Achieved on</span><input type="date" name="completed_on" defaultValue={editing.completed_on ?? ""} /></label>}
-                <label className="f wide"><span>Notes</span><textarea name="notes" rows={2} defaultValue={editing?.notes ?? ""} /></label>
-                <div className="f wide"><span>Tasks that must be done for this milestone</span>
+                <label className="f wide"><span>{tr("Name")}</span><input name="name" required autoFocus defaultValue={editing?.name} placeholder={tr("Roof watertight")} /></label>
+                <label className="f"><span>{tr("Due date")}</span><input type="date" name="due_date" required defaultValue={editing?.due_date} /></label>
+                <label className="f"><span>{tr("Colour")}</span><input type="color" name="color" defaultValue={editing?.color ?? "#8e4ec6"} style={{ height: 34, padding: 2 }} /></label>
+                {editing && <label className="f"><span>{tr("Achieved on")}</span><input type="date" name="completed_on" defaultValue={editing.completed_on ?? ""} /></label>}
+                <label className="f wide"><span>{tr("Notes")}</span><textarea name="notes" rows={2} defaultValue={editing?.notes ?? ""} /></label>
+                <div className="f wide"><span>{tr("Tasks that must be done for this milestone")}</span>
                   <div className="checks">
-                    {tasks.length === 0 && <span className="muted">No tasks yet.</span>}
+                    {tasks.length === 0 && <span className="muted">{tr("No tasks yet.")}</span>}
                     {tasks.map((t) => (
                       <label key={t.id}><input type="checkbox" name="task_ids" value={t.id} defaultChecked={!!editing && linkedTo(editing.id).some((l) => l.id === t.id)} />
                         <span className="muted">#{t.number}</span> {t.title} <StatusBadge s={t.status} /></label>
@@ -116,12 +118,12 @@ export default async function Milestones({ params, searchParams }: { params: Pro
                   </div>
                 </div>
               </div>
-              <div className="row" style={{ marginTop: 14 }}><button>Save</button><Link className="btn ghost" href={base}>Cancel</Link></div>
+              <div className="row" style={{ marginTop: 14 }}><button>{tr("Save")}</button><Link className="btn ghost" href={base}>{tr("Cancel")}</Link></div>
             </form>
             {editing && (
               <form action={deleteMilestone} style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
                 <Hidden values={{ project_id: p.id, id: editing.id }} />
-                <ConfirmButton className="link muted small" message="Delete this milestone? The linked tasks are not touched.">Delete this milestone</ConfirmButton>
+                <ConfirmButton className="link muted small" message={tr("Delete this milestone? The linked tasks are not touched.")}>{tr("Delete this milestone")}</ConfirmButton>
               </form>
             )}
           </div>

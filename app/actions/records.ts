@@ -12,22 +12,24 @@ import { s, id, safeBack, withParam } from "@/lib/form";
 import { addNote, type RecordType } from "@/lib/records";
 import { today } from "@/lib/fmt";
 import { TRADE_DOC_CATEGORIES } from "@/lib/controls";
+import { getT } from "@/lib/i18n/server";
 
 const TYPES: RecordType[] = ["rfi", "submittal", "change", "safety", "trade"];
 const MAX = 25 * 1024 * 1024;
 
 function recType(fd: FormData): RecordType {
-  const t = s(fd, "record_type") as RecordType | null;
-  if (!t || !TYPES.includes(t)) throw new Error("Unknown record type");
-  return t;
+  const ty = s(fd, "record_type") as RecordType | null;
+  if (!ty || !TYPES.includes(ty)) throw new Error("Unknown record type");
+  return ty;
 }
 
 export async function postRecordNote(fd: FormData) {
+  const { t } = await getT();
   const pid = id(fd, "project_id")!, rid = id(fd, "record_id")!;
   const { u } = await projectAction(pid, "view"); // followers may comment, like messages
   const back = safeBack(s(fd, "back"), `/projects/${pid}`);
   const body = s(fd, "body");
-  if (!body) fail(back, "Write something first");
+  if (!body) fail(back, t("Write something first"));
   await addNote(pid, recType(fd), rid, u.uid, "comment", body);
   redirect(back);
 }
@@ -42,6 +44,7 @@ export async function deleteRecordNote(fd: FormData) {
 }
 
 export async function uploadRecordFiles(fd: FormData) {
+  const { t } = await getT();
   const pid = id(fd, "project_id")!, rid = id(fd, "record_id")!;
   const { u } = await projectAction(pid, "edit");
   const type = recType(fd);
@@ -49,10 +52,10 @@ export async function uploadRecordFiles(fd: FormData) {
   // a subcontractor's documents are filed under a category (plans, quotes, invoices...)
   const folder = type === "trade" && TRADE_DOC_CATEGORIES.includes(s(fd, "category") ?? "") ? s(fd, "category") : null;
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
-  if (files.length === 0) fail(back, "Choose at least one file");
+  if (files.length === 0) fail(back, t("Choose at least one file"));
   fs.mkdirSync(filesDir(), { recursive: true });
   for (const f of files) {
-    if (f.size > MAX) fail(back, `${f.name} is over the 25 MB limit`);
+    if (f.size > MAX) fail(back, t("{name} is over the 25 MB limit", { name: f.name }));
     const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
     const stored = crypto.randomUUID() + ext;
     fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));

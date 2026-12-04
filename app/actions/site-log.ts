@@ -13,17 +13,19 @@ import { logActivity } from "@/lib/activity";
 import { nextNumber } from "@/lib/records";
 import { IMPACTS, SAFETY_KINDS, SEVERITIES, WEATHER } from "@/lib/controls";
 import { today } from "@/lib/fmt";
+import { getT } from "@/lib/i18n/server";
 
 // ---------- safety ----------
 export async function saveSafety(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const eid = id(fd, "id");
   const base = `/projects/${pid}/safety`;
   const back = eid ? `${base}?edit=${eid}` : `${base}?new=1`;
   const title = s(fd, "title"), date = s(fd, "entry_date");
   const kind = SAFETY_KINDS.find((k) => k.key === s(fd, "kind"));
-  if (!title || !date || !kind) fail(back, "Pick a type, a date and give it a title");
+  if (!title || !date || !kind) fail(back, t("Pick a type, a date and give it a title"));
   const sev = SEVERITIES.some((x) => x.key === s(fd, "severity")) ? s(fd, "severity") : null;
   const open = !!fd.get("follow_up");
   const vals = [date, kind.key, sev, title, s(fd, "description"), s(fd, "location"), id(fd, "trade_id"), s(fd, "people"), id(fd, "attendees"),
@@ -63,9 +65,10 @@ export async function deleteSafety(fd: FormData) {
 export async function saveWeather(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const date = s(fd, "log_date");
   const cond = WEATHER.some((w) => w.key === s(fd, "conditions")) ? s(fd, "conditions")! : null;
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !cond) fail(`/projects/${pid}/weather`, "Pick a date and the conditions");
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !cond) fail(`/projects/${pid}/weather`, t("Pick a date and the conditions"));
   const impact = IMPACTS.some((x) => x.key === s(fd, "work_impact")) ? s(fd, "work_impact")! : "none";
   const hours = Math.min(24, Math.max(0, n(fd, "hours_lost") ?? 0));
   await q(
@@ -88,13 +91,14 @@ export async function deleteWeather(fd: FormData) {
 export async function uploadSafetyReports(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const back = `/projects/${pid}/safety/reports`;
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
-  if (files.length === 0) fail(back, "Choose at least one file");
+  if (files.length === 0) fail(back, t("Choose at least one file"));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(s(fd, "report_date") ?? "") ? s(fd, "report_date")! : today();
   fs.mkdirSync(filesDir(), { recursive: true });
   for (const f of files) {
-    if (f.size > 25 * 1024 * 1024) fail(back, `${f.name} is over the 25 MB limit`);
+    if (f.size > 25 * 1024 * 1024) fail(back, t("{name} is over the 25 MB limit", { name: f.name }));
     const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
     const stored = crypto.randomUUID() + ext;
     fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));

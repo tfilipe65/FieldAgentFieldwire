@@ -5,7 +5,8 @@ import { BRAND } from "@/lib/brand";
 // Everything except the login page needs a signed-in session cookie.
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  if (pathname === "/login") return NextResponse.next();
+  // the login page and the logo it shows (also the browser tab icon) are open to everyone
+  if (pathname === "/login" || pathname === "/logo.png" || pathname === "/icon.png" || pathname.startsWith("/_preview/")) return NextResponse.next();
   const token = req.cookies.get(BRAND.cookie)?.value;
   let ok = false;
   if (token) {

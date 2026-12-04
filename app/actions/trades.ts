@@ -7,15 +7,17 @@ import { s, id } from "@/lib/form";
 import { COMMON_TRADES } from "@/lib/controls";
 import { logActivity } from "@/lib/activity";
 import { purgeRecordData } from "@/lib/records";
+import { getT } from "@/lib/i18n/server";
 
 export async function saveTrade(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
   const tid = id(fd, "id");
   const base = `/projects/${pid}/trades`;
   const back = tid ? `${base}?edit=${tid}` : `${base}?new=1`;
   const name = s(fd, "name");
-  if (!name) fail(back, "Give the trade a name, for example Electrical");
+  if (!name) fail(back, t("Give the trade a name, for example Electrical"));
   const vals = [name, s(fd, "company"), s(fd, "contact"), s(fd, "phone"), s(fd, "email"), s(fd, "licence_no"), s(fd, "insurance_expiry"), fd.get("active") ? true : false, s(fd, "notes")];
   if (tid) {
     await q(`UPDATE trades SET name=$3, company=$4, contact=$5, phone=$6, email=$7, licence_no=$8, insurance_expiry=$9, active=$10, notes=$11 WHERE id=$1 AND project_id=$2`, [tid, pid, ...vals]);
@@ -38,7 +40,9 @@ export async function deleteTrade(fd: FormData) {
 export async function addCommonTrades(fd: FormData) {
   const pid = id(fd, "project_id")!;
   await projectAction(pid, "edit");
-  for (const name of COMMON_TRADES) {
+  const { t } = await getT();
+  for (const common of COMMON_TRADES) {
+    const name = t(common); // stored in the user's language
     await q("INSERT INTO trades (project_id, name) SELECT $1, $2 WHERE NOT EXISTS (SELECT 1 FROM trades WHERE project_id = $1 AND name = $2)", [pid, name]);
   }
   redirect(`/projects/${pid}/trades?saved=1`);

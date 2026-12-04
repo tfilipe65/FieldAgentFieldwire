@@ -1,4 +1,4 @@
-// Client-safe: task statuses and their colours (Fieldwire's defaults: P1 / P2 / P3 / Completed / Verified).
+// Client-safe: task statuses and their colours (the standard five: P1 / P2 / P3 / Completed / Verified).
 export const STATUSES = [
   { key: "p1", label: "P1", color: "#e5484d" },
   { key: "p2", label: "P2", color: "#f5a524" },

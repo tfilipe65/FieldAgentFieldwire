@@ -7,6 +7,7 @@ import { eur } from "@/lib/controls";
 import { addCommonTrades, deleteTrade, saveTrade } from "@/app/actions/trades";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { Flash, Hidden, type SP } from "@/app/ui/bits";
+import { getT } from "@/lib/i18n/server";
 
 type Row = {
   id: number; name: string; company: string | null; contact: string | null; phone: string | null; email: string | null; licence_no: string | null;
@@ -17,6 +18,7 @@ export default async function Trades({ params, searchParams }: { params: Promise
   const { id } = await params;
   const sp = await searchParams;
   const { p, canEdit } = await projectPage(id);
+  const { t, tag } = await getT();
   const rows = await q<Row>(
     `SELECT t.*,
        (SELECT count(*)::int FROM rfis r WHERE r.trade_id = t.id AND r.status = 'open') AS rfis,
@@ -39,35 +41,35 @@ export default async function Trades({ params, searchParams }: { params: Promise
   return (
     <>
       <div className="page-head">
-        <h1>Trades</h1><span className="muted">Who is doing what on this job</span>
-        {canEdit && <Link className="btn" href={`${base}?new=1`} style={{ marginLeft: "auto" }}>+ Add trade</Link>}
+        <h1>{t("Trades")}</h1><span className="muted">{t("Who is doing what on this job")}</span>
+        {canEdit && <Link className="btn" href={`${base}?new=1`} style={{ marginLeft: "auto" }}>{t("+ Add trade")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Saved." />
         {rows.length === 0 ? (
           <div className="empty">
-            <p>No trades yet. Add the subcontractors and suppliers working on this project, so RFIs, submittals, changes and safety entries can point at them.</p>
-            {canEdit && <form action={addCommonTrades}><Hidden values={{ project_id: p.id }} /><button className="ghost">Start with the common trades</button></form>}
+            <p>{t("No trades yet. Add the subcontractors and suppliers working on this project, so RFIs, submittals, changes and safety entries can point at them.")}</p>
+            {canEdit && <form action={addCommonTrades}><Hidden values={{ project_id: p.id }} /><button className="ghost">{t("Start with the common trades")}</button></form>}
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}><table className="t">
-            <thead><tr><th>Trade</th><th>Company</th><th>Contact</th><th>Licence</th><th>Insurance until</th><th className="n" title="Open RFIs">RFIs</th><th className="n" title="Open submittals">Subm.</th><th className="n" title="Open change events">Changes</th><th className="n" title="Approved change orders">Approved</th><th className="n" title="Open safety items">Safety</th><th></th></tr></thead>
+            <thead><tr><th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open change events")}>{t("Changes")}</th><th className="n" title={t("Approved change orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
-                  <td><Link href={`${base}/${r.id}`}><b>{r.name}</b></Link>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>inactive</span>}</td>
+                  <td><Link href={`${base}/${r.id}`}><b>{r.name}</b></Link>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>{t("inactive")}</span>}</td>
                   <td>{r.company}</td>
                   <td className="small">{r.contact}{r.contact && (r.phone || r.email) && <br />}{r.phone}{r.phone && r.email && " · "}{r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}</td>
                   <td>{r.licence_no}</td>
                   <td className={expired(r.insurance_expiry) ? "overdue" : ""} style={expiring(r.insurance_expiry) ? { color: "#b87400", fontWeight: 600 } : undefined}>
-                    {dmy(r.insurance_expiry)}{expired(r.insurance_expiry) && " (expired)"}{expiring(r.insurance_expiry) && " (soon)"}
+                    {dmy(r.insurance_expiry)}{expired(r.insurance_expiry) && ` ${t("(expired)")}`}{expiring(r.insurance_expiry) && ` ${t("(soon)")}`}
                   </td>
                   <td className="n">{link("rfis", r.id, r.rfis)}</td>
                   <td className="n">{link("submittals", r.id, r.subs)}</td>
                   <td className="n">{link("changes", r.id, r.chg_open)}</td>
-                  <td className="n">{r.chg_value ? eur(r.chg_value) : <span className="muted">—</span>}</td>
+                  <td className="n">{r.chg_value ? eur(r.chg_value, tag) : <span className="muted">—</span>}</td>
                   <td className="n">{link("safety", r.id, r.safety)}</td>
-                  <td className="n">{canEdit && <Link className="btn ghost sm" href={`${base}?edit=${r.id}`}>Edit</Link>}</td>
+                  <td className="n">{canEdit && <Link className="btn ghost sm" href={`${base}?edit=${r.id}`}>{t("Edit")}</Link>}</td>
                 </tr>
               ))}
             </tbody>
@@ -80,24 +82,24 @@ export default async function Trades({ params, searchParams }: { params: Promise
           <div className="modal narrow">
             <form action={saveTrade}>
               <Hidden values={{ project_id: p.id, id: editing?.id }} />
-              <h2>{editing ? "Edit trade" : "Add trade"}</h2>
+              <h2>{editing ? t("Edit trade") : t("Add trade")}</h2>
               <div className="fields">
-                <label className="f"><span>Trade</span><input name="name" required autoFocus defaultValue={editing?.name} placeholder="Electrical" /></label>
-                <label className="f"><span>Company</span><input name="company" defaultValue={editing?.company ?? ""} /></label>
-                <label className="f"><span>Contact person</span><input name="contact" defaultValue={editing?.contact ?? ""} /></label>
-                <label className="f"><span>Phone</span><input name="phone" defaultValue={editing?.phone ?? ""} /></label>
-                <label className="f"><span>E-mail</span><input name="email" type="email" defaultValue={editing?.email ?? ""} /></label>
-                <label className="f"><span>Licence / alvará no.</span><input name="licence_no" defaultValue={editing?.licence_no ?? ""} /></label>
-                <label className="f"><span>Insurance valid until</span><input type="date" name="insurance_expiry" defaultValue={editing?.insurance_expiry ?? ""} /></label>
-                <label className="f wide"><span>Notes</span><textarea name="notes" rows={2} defaultValue={editing?.notes ?? ""} /></label>
-                <label className="row wide" style={{ gap: 6 }}><input type="checkbox" name="active" defaultChecked={editing ? editing.active : true} /> Working on this project</label>
+                <label className="f"><span>{t("Trade")}</span><input name="name" required autoFocus defaultValue={editing?.name} placeholder={t("Electrical")} /></label>
+                <label className="f"><span>{t("Company")}</span><input name="company" defaultValue={editing?.company ?? ""} /></label>
+                <label className="f"><span>{t("Contact person")}</span><input name="contact" defaultValue={editing?.contact ?? ""} /></label>
+                <label className="f"><span>{t("Phone")}</span><input name="phone" defaultValue={editing?.phone ?? ""} /></label>
+                <label className="f"><span>{t("E-mail")}</span><input name="email" type="email" defaultValue={editing?.email ?? ""} /></label>
+                <label className="f"><span>{t("Licence / alvará no.")}</span><input name="licence_no" defaultValue={editing?.licence_no ?? ""} /></label>
+                <label className="f"><span>{t("Insurance valid until")}</span><input type="date" name="insurance_expiry" defaultValue={editing?.insurance_expiry ?? ""} /></label>
+                <label className="f wide"><span>{t("Notes")}</span><textarea name="notes" rows={2} defaultValue={editing?.notes ?? ""} /></label>
+                <label className="row wide" style={{ gap: 6 }}><input type="checkbox" name="active" defaultChecked={editing ? editing.active : true} /> {t("Working on this project")}</label>
               </div>
-              <div className="row" style={{ marginTop: 14 }}><button>Save</button><Link className="btn ghost" href={base}>Cancel</Link></div>
+              <div className="row" style={{ marginTop: 14 }}><button>{t("Save")}</button><Link className="btn ghost" href={base}>{t("Cancel")}</Link></div>
             </form>
             {editing && (
               <form action={deleteTrade} style={{ marginTop: 12, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
                 <Hidden values={{ project_id: p.id, id: editing.id }} />
-                <ConfirmButton className="link muted small" message="Delete this trade? RFIs and other records that used it keep working, they just lose the trade.">Delete this trade</ConfirmButton>
+                <ConfirmButton className="link muted small" message={t("Delete this trade? RFIs and other records that used it keep working, they just lose the trade.")}>{t("Delete this trade")}</ConfirmButton>
               </form>
             )}
           </div>

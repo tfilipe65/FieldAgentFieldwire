@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { dmy, today } from "@/lib/fmt";
+import { getT } from "@/lib/i18n/server";
 
 export type GanttRow = {
   key: string; label: React.ReactNode; start: string | null; end: string | null; color: string;
@@ -8,9 +9,11 @@ export type GanttRow = {
 export type GanttMark = { key: string; date: string; color: string; name: string; done: boolean };
 
 /** One Gantt chart for tasks and milestones: bars for dated rows, diamonds for milestones, dashed lines down the chart at each milestone date. */
-export function GanttChart({ rows, marks = [], head, empty, addMilestoneHref }: {
+export async function GanttChart({ rows, marks = [], head, empty, addMilestoneHref }: {
   rows: GanttRow[]; marks?: GanttMark[]; head: string; empty: string; addMilestoneHref?: string;
 }) {
+  // `head` and `empty` arrive already translated; this server component reads the language itself for the rest.
+  const { t, tag } = await getT();
   const dated = rows.filter((r) => r.kind === "group" || r.start || r.end);
   const real = dated.filter((r) => r.kind !== "group");
   if (real.length === 0 && marks.length === 0) return <div className="empty">{empty}</div>;
@@ -23,7 +26,7 @@ export function GanttChart({ rows, marks = [], head, empty, addMilestoneHref }: 
   const weeks: { label: string; at: number }[] = [];
   for (let n = lo; n <= hi; n++) {
     const dd = new Date(n * 86400000 + new Date().getTimezoneOffset() * 60000);
-    if (dd.getDay() === 1 || n === lo) weeks.push({ label: dd.toLocaleDateString("en-GB", { day: "2-digit", month: "short" }), at: n - lo });
+    if (dd.getDay() === 1 || n === lo) weeks.push({ label: dd.toLocaleDateString(tag, { day: "2-digit", month: "short" }), at: n - lo });
   }
   const todayX = (d2n(today()) - lo) * DAY + DAY / 2;
   const lines = marks.map((m) => (
@@ -36,18 +39,18 @@ export function GanttChart({ rows, marks = [], head, empty, addMilestoneHref }: 
     <div className="gantt">
       <div style={{ minWidth: LABEL + span * DAY }}>
         <div className="grow-row head" style={{ gridTemplateColumns: cols }}>
-          <div className="lab head">{head}{addMilestoneHref && <Link href={addMilestoneHref} className="muted small" style={{ marginLeft: 8 }}>+ milestone</Link>}</div>
+          <div className="lab head">{head}{addMilestoneHref && <Link href={addMilestoneHref} className="muted small" style={{ marginLeft: 8 }}>{t("+ milestone")}</Link>}</div>
           <div className="track" style={{ backgroundSize: `${DAY}px 100%`, height: 30 }}>
             {weeks.map((w) => <span key={w.at} style={{ position: "absolute", left: w.at * DAY + 3, top: 8 }}>{w.label}</span>)}
           </div>
         </div>
         {marks.length > 0 && rows.every((r) => r.kind !== "milestone") && (
           <div className="grow-row" style={{ gridTemplateColumns: cols, background: "#faf7ff" }}>
-            <div className="lab" style={{ background: "#faf7ff", fontWeight: 600 }}>◆ Milestones</div>
+            <div className="lab" style={{ background: "#faf7ff", fontWeight: 600 }}>{t("◆ Milestones")}</div>
             <div className="track" style={{ backgroundSize: `${DAY}px 100%` }}>
               <div className="todayline" style={{ left: todayX }} />
               {lines}
-              {marks.map((m) => <span key={m.key}>{diamond(m.date, m.color, m.done, `${m.name} · ${dmy(m.date)}${m.done ? " (achieved)" : ""}`)}</span>)}
+              {marks.map((m) => <span key={m.key}>{diamond(m.date, m.color, m.done, m.done ? t("{name} · {date} (achieved)", { name: m.name, date: dmy(m.date) }) : `${m.name} · ${dmy(m.date)}`)}</span>)}
             </div>
           </div>
         )}

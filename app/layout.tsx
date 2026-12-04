@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 import { BRAND } from "@/lib/brand";
+import { getT } from "@/lib/i18n/server";
+import { LangProvider } from "@/lib/i18n/client";
 import "./globals.css";
 
-export const metadata: Metadata = { title: BRAND.name, description: BRAND.tagline };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: BRAND.name, description: t(BRAND.tagline) };
+}
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { lang } = await getT();
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang={lang === "pt" ? "pt-PT" : "en"}>
+      <body><LangProvider lang={lang}>{children}</LangProvider></body>
     </html>
   );
 }

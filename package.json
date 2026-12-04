@@ -1,5 +1,5 @@
 {
-  "name": "field-agent-fieldwire",
+  "name": "siteagent",
   "version": "0.1.0",
   "private": true,
   "scripts": {

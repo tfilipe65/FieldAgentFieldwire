@@ -5,6 +5,7 @@ import { CHANGE_AMOUNT, tradesOf } from "@/lib/records";
 import { dmy } from "@/lib/fmt";
 import { CHANGE_REASONS, CHANGE_STATUSES, SCOPES, eur, optOf } from "@/lib/controls";
 import { createChange } from "@/app/actions/changes";
+import { getT } from "@/lib/i18n/server";
 import { AutoForm } from "@/app/ui/AutoForm";
 import { Badge, OptBadge, Flash, Hidden, href, sv, type SP } from "@/app/ui/bits";
 import { ChangeFields } from "./ChangeFields";
@@ -18,6 +19,7 @@ export default async function Changes({ params, searchParams }: { params: Promis
   const { id } = await params;
   const sp = await searchParams;
   const { p, canEdit } = await projectPage(id);
+  const { t, tag } = await getT();
   const tab = sv(sp, "tab") === "orders" ? "orders" : "events";
   const trade = Number(sv(sp, "trade")) || 0, search = sv(sp, "q"), status = sv(sp, "status");
   // on the events tab the status filter can show any status, approved ones included; "all" shows every event
@@ -36,48 +38,48 @@ export default async function Changes({ params, searchParams }: { params: Promis
     q<{ status: string; n: number; amount: number; days: number }>(
       `SELECT c.status, count(*)::int AS n, COALESCE(SUM(${CHANGE_AMOUNT}),0) AS amount, COALESCE(SUM(c.schedule_days),0)::int AS days FROM changes c WHERE c.project_id = $1 GROUP BY c.status`, [p.id]),
     q<{ id: number; number: number; subject: string }>("SELECT id, number, subject FROM rfis WHERE project_id = $1 AND status <> 'void' ORDER BY number DESC", [p.id])]);
-  const tot = (k: string) => totals.find((t) => t.status === k) ?? { n: 0, amount: 0, days: 0 };
+  const tot = (k: string) => totals.find((x) => x.status === k) ?? { n: 0, amount: 0, days: 0 };
   const base = `/projects/${p.id}/changes`;
-  const reason = (k: string) => CHANGE_REASONS.find(([x]) => x === k)?.[1] ?? k;
-  const scope = (k: string) => SCOPES.find(([x]) => x === k)?.[1] ?? k;
+  const reason = (k: string) => t(CHANGE_REASONS.find(([x]) => x === k)?.[1] ?? k);
+  const scope = (k: string) => t(SCOPES.find(([x]) => x === k)?.[1] ?? k);
   const shown = rows.reduce((a, r) => a + r.amount, 0);
 
   return (
     <>
       <div className="page-head">
-        <h1>Changes</h1>
+        <h1>{t("Changes")}</h1>
         <div className="tabs">
-          <Link href={base} className={tab === "events" ? "on" : ""}>Change events</Link>
-          <Link href={`${base}?tab=orders`} className={tab === "orders" ? "on" : ""}>Change orders</Link>
+          <Link href={base} className={tab === "events" ? "on" : ""}>{t("Change events")}</Link>
+          <Link href={`${base}?tab=orders`} className={tab === "orders" ? "on" : ""}>{t("Change orders")}</Link>
         </div>
-        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>+ New change event</Link>}
+        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>{t("+ New change event")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
         <div className="sum">
-          <Link href={`${base}?tab=orders`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Approved change orders</span><b>{eur(tot("approved").amount)}</b><span className="muted small">{tot("approved").n} orders · {tot("approved").days} days</span></Link>
-          <Link href={`${base}?status=pending`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Pending approval</span><b>{eur(tot("pending").amount)}</b><span className="muted small">{tot("pending").n} events</span></Link>
-          <Link href={`${base}?status=draft`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Drafts</span><b>{eur(tot("draft").amount)}</b><span className="muted small">{tot("draft").n} events</span></Link>
-          <Link href={`${base}?status=rejected`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">Rejected</span><b>{eur(tot("rejected").amount)}</b><span className="muted small">{tot("rejected").n} events</span></Link>
+          <Link href={`${base}?tab=orders`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Approved change orders")}</span><b>{eur(tot("approved").amount, tag)}</b><span className="muted small">{t("{n} orders · {days} days", { n: tot("approved").n, days: tot("approved").days })}</span></Link>
+          <Link href={`${base}?status=pending`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Pending approval")}</span><b>{eur(tot("pending").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("pending").n })}</span></Link>
+          <Link href={`${base}?status=draft`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Drafts")}</span><b>{eur(tot("draft").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("draft").n })}</span></Link>
+          <Link href={`${base}?status=rejected`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Rejected")}</span><b>{eur(tot("rejected").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("rejected").n })}</span></Link>
         </div>
         <AutoForm className="filters">
           <input type="hidden" name="tab" value={tab} />
-          <input className="search" type="search" name="q" defaultValue={search} placeholder="Search changes" />
+          <input className="search" type="search" name="q" defaultValue={search} placeholder={t("Search changes")} />
           {tab === "events" && (
             <select name="status" defaultValue={status}>
-              <option value="">Needs action (draft and pending)</option>
-              {["pending", "approved", "rejected", "draft", "void"].map((k) => <option key={k} value={k}>{optOf(CHANGE_STATUSES, k).label}</option>)}
-              <option value="all">All statuses</option>
+              <option value="">{t("Needs action (draft and pending)")}</option>
+              {["pending", "approved", "rejected", "draft", "void"].map((k) => <option key={k} value={k}>{t(optOf(CHANGE_STATUSES, k).label)}</option>)}
+              <option value="all">{t("All statuses")}</option>
             </select>
           )}
-          <select name="trade" defaultValue={trade || ""}><option value="">All trades</option>{trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-          {(sp.q || sp.status || sp.trade) && <Link className="btn ghost sm" href={href(base, {}, { tab })}>Clear</Link>}
+          <select name="trade" defaultValue={trade || ""}><option value="">{t("All trades")}</option>{trades.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          {(sp.q || sp.status || sp.trade) && <Link className="btn ghost sm" href={href(base, {}, { tab })}>{t("Clear")}</Link>}
         </AutoForm>
         {rows.length === 0 ? (
-          <div className="empty">{tab === "orders" ? "No approved change orders yet. Approve a change event and it becomes a numbered change order." : "No change events here. Raise one when something may change the price or the programme."}</div>
+          <div className="empty">{tab === "orders" ? t("No approved change orders yet. Approve a change event and it becomes a numbered change order.") : t("No change events here. Raise one when something may change the price or the programme.")}</div>
         ) : (
           <table className="t">
-            <thead><tr>{tab === "orders" && <th>CO</th>}<th>CE</th><th>Title</th><th>Status</th><th>Reason</th><th>Scope</th><th>Trade</th><th className="n">Amount</th><th className="n">Days</th><th>{tab === "orders" ? "Approved" : "Decision due"}</th></tr></thead>
+            <thead><tr>{tab === "orders" && <th>CO</th>}<th>CE</th><th>{t("Title")}</th><th>{t("Status")}</th><th>{t("Reason")}</th><th>{t("Scope")}</th><th>{t("Trade")}</th><th className="n">{t("Amount")}</th><th className="n">{t("Days")}</th><th>{tab === "orders" ? t("Approved") : t("Decision due")}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
@@ -88,12 +90,12 @@ export default async function Changes({ params, searchParams }: { params: Promis
                   <td className="small">{reason(r.reason)}</td>
                   <td className="small">{scope(r.scope)}</td>
                   <td className="small">{r.trade}</td>
-                  <td className={`n ${r.amount < 0 ? "neg" : ""}`}>{eur(r.amount)}</td>
+                  <td className={`n ${r.amount < 0 ? "neg" : ""}`}>{eur(r.amount, tag)}</td>
                   <td className="n">{r.schedule_days ?? ""}</td>
                   <td>{tab === "orders" ? dmy(r.decided_at?.slice(0, 10)) : dmy(r.due_date)}</td>
                 </tr>
               ))}
-              <tr><td colSpan={tab === "orders" ? 7 : 6} style={{ textAlign: "right" }}><b>Total</b></td><td /><td className="n"><b>{eur(shown)}</b></td><td colSpan={2} /></tr>
+              <tr><td colSpan={tab === "orders" ? 7 : 6} style={{ textAlign: "right" }}><b>{t("Total")}</b></td><td /><td className="n"><b>{eur(shown, tag)}</b></td><td colSpan={2} /></tr>
             </tbody>
           </table>
         )}
@@ -103,9 +105,9 @@ export default async function Changes({ params, searchParams }: { params: Promis
         <div className="modal-bg">
           <form action={createChange} className="modal">
             <Hidden values={{ project_id: p.id }} />
-            <h2>New change event</h2>
-            <ChangeFields trades={trades} rfis={rfis} />
-            <div className="row" style={{ marginTop: 14 }}><button>Create change event</button><Link className="btn ghost" href={href(base, sp, { new: null })}>Cancel</Link></div>
+            <h2>{t("New change event")}</h2>
+            <ChangeFields projectId={p.id} trades={trades} rfis={rfis} />
+            <div className="row" style={{ marginTop: 14 }}><button>{t("Create change event")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{t("Cancel")}</Link></div>
           </form>
         </div>
       )}

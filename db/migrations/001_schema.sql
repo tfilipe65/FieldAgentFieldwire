@@ -1,4 +1,4 @@
--- FieldAgentFieldwire schema (modelled on Fieldwire's project / plans / tasks / forms structure)
+-- SiteAgent schema: projects, plans, tasks, forms
 
 CREATE TABLE users (
   id            serial PRIMARY KEY,
@@ -20,7 +20,7 @@ CREATE TABLE projects (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 
--- Fieldwire roles: admin (everything), member (create/edit), follower (read + messages)
+-- roles: admin (everything), member (create/edit), follower (read + messages)
 CREATE TABLE project_members (
   project_id integer NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   user_id    integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,

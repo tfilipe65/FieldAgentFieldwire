@@ -6,6 +6,7 @@ import { tradesOf } from "@/lib/records";
 import { dmy, today } from "@/lib/fmt";
 import { RFI_STATUSES, optOf } from "@/lib/controls";
 import { createRfi } from "@/app/actions/rfis";
+import { getT } from "@/lib/i18n/server";
 import { AutoForm } from "@/app/ui/AutoForm";
 import { Avatar, Badge, OptBadge, Flash, Hidden, href, sv, type SP } from "@/app/ui/bits";
 import { RfiFields } from "./RfiFields";
@@ -19,6 +20,7 @@ export default async function Rfis({ params, searchParams }: { params: Promise<{
   const { id } = await params;
   const sp = await searchParams;
   const { u, p, canEdit } = await projectPage(id);
+  const { t } = await getT();
   const status = sv(sp, "status") || "active", trade = Number(sv(sp, "trade")) || 0, ball = sv(sp, "ball"), search = sv(sp, "q");
   const conds = ["r.project_id = $1"]; const args: unknown[] = [p.id];
   const add = (v: unknown) => { args.push(v); return `$${args.length}`; };
@@ -40,24 +42,24 @@ export default async function Rfis({ params, searchParams }: { params: Promise<{
   return (
     <>
       <div className="page-head">
-        <h1>RFIs</h1><span className="muted">Requests for information · {rows.length} shown</span>
-        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })} style={{ marginLeft: "auto" }}>+ New RFI</Link>}
+        <h1>{t("RFIs")}</h1><span className="muted">{t("Requests for information")} · {t("{n} shown", { n: rows.length })}</span>
+        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })} style={{ marginLeft: "auto" }}>{t("+ New RFI")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
         <AutoForm className="filters">
-          <input className="search" type="search" name="q" defaultValue={search} placeholder="Search RFIs or #number" />
+          <input className="search" type="search" name="q" defaultValue={search} placeholder={t("Search RFIs or #number")} />
           <select name="status" defaultValue={status}>
-            <option value="active">Draft and open</option><option value="all">All statuses</option>
-            {RFI_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            <option value="active">{t("Draft and open")}</option><option value="all">{t("All statuses")}</option>
+            {RFI_STATUSES.map((s) => <option key={s.key} value={s.key}>{t(s.label)}</option>)}
           </select>
-          <select name="ball" defaultValue={ball}><option value="">Anyone&apos;s court</option><option value="me">Ball in my court</option></select>
-          <select name="trade" defaultValue={trade || ""}><option value="">All trades</option>{trades.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
-          {(sp.q || sp.status || sp.ball || sp.trade) && <Link className="btn ghost sm" href={base}>Clear</Link>}
+          <select name="ball" defaultValue={ball}><option value="">{t("Anyone's court")}</option><option value="me">{t("Ball in my court")}</option></select>
+          <select name="trade" defaultValue={trade || ""}><option value="">{t("All trades")}</option>{trades.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          {(sp.q || sp.status || sp.ball || sp.trade) && <Link className="btn ghost sm" href={base}>{t("Clear")}</Link>}
         </AutoForm>
-        {rows.length === 0 ? <div className="empty">No RFIs here. {canEdit && "Use + New RFI to ask the designer, engineer or client a question and keep the answer on record."}</div> : (
+        {rows.length === 0 ? <div className="empty">{t("No RFIs here.")} {canEdit && t("Use + New RFI to ask the designer, engineer or client a question and keep the answer on record.")}</div> : (
           <table className="t">
-            <thead><tr><th>#</th><th>Subject</th><th>Status</th><th>Ball in court</th><th>Trade</th><th>Raised by</th><th>Due</th><th>Answered</th></tr></thead>
+            <thead><tr><th>#</th><th>{t("Subject")}</th><th>{t("Status")}</th><th>{t("Ball in court")}</th><th>{t("Trade")}</th><th>{t("Raised by")}</th><th>{t("Due")}</th><th>{t("Answered")}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
@@ -80,12 +82,12 @@ export default async function Rfis({ params, searchParams }: { params: Promise<{
         <div className="modal-bg">
           <form action={createRfi} className="modal">
             <Hidden values={{ project_id: p.id }} />
-            <h2>New RFI</h2>
+            <h2>{t("New RFI")}</h2>
             <RfiFields people={people} trades={trades} locs={locs} />
             <div className="row" style={{ marginTop: 14 }}>
-              <button name="send" value="1">Create and send</button>
-              <button className="ghost">Save as draft</button>
-              <Link className="btn ghost" href={href(base, sp, { new: null })}>Cancel</Link>
+              <button name="send" value="1">{t("Create and send")}</button>
+              <button className="ghost">{t("Save as draft")}</button>
+              <Link className="btn ghost" href={href(base, sp, { new: null })}>{t("Cancel")}</Link>
             </div>
           </form>
         </div>

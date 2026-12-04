@@ -5,6 +5,7 @@ import { dmy } from "@/lib/fmt";
 import { deleteFile, uploadFiles } from "@/app/actions/files";
 import { Flash, Hidden, href, sv, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
+import { getT } from "@/lib/i18n/server";
 
 type Photo = { id: number; name: string; folder: string | null; task_id: number | null; task_number: number | null; taken_on: string | null; uploaded_at: string; by: string | null };
 
@@ -12,6 +13,7 @@ export default async function Photos({ params, searchParams }: { params: Promise
   const { id } = await params;
   const sp = await searchParams;
   const { p, canEdit } = await projectPage(id);
+  const { t } = await getT();
   const album = sv(sp, "album");
   const albums = await q<{ folder: string; n: number }>(
     "SELECT folder, count(*)::int AS n FROM files WHERE project_id = $1 AND kind = 'photo' AND folder IS NOT NULL GROUP BY folder ORDER BY folder", [p.id]);
@@ -26,26 +28,26 @@ export default async function Photos({ params, searchParams }: { params: Promise
   const back = album ? `${base}?album=${encodeURIComponent(album)}` : base;
   return (
     <>
-      <div className="page-head"><h1>Photos</h1><span className="muted">{rows.length} photo{rows.length === 1 ? "" : "s"}</span></div>
+      <div className="page-head"><h1>{t("Photos")}</h1><span className="muted">{rows.length === 1 ? t("1 photo") : t("{n} photos", { n: rows.length })}</span></div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
         {canEdit && (
           <form action={uploadFiles} className="dropzone" style={{ marginBottom: 14 }}>
             <Hidden values={{ project_id: p.id, kind: "photo", back }} />
-            <b>Add photos</b>
+            <b>{t("Add photos")}</b>
             <input type="file" name="file" accept="image/*" multiple required />
-            <input name="folder" placeholder="Album (optional)" list="albums" defaultValue={album} style={{ width: 160 }} />
+            <input name="folder" placeholder={t("Album (optional)")} list="albums" defaultValue={album} style={{ width: 160 }} />
             <datalist id="albums">{albums.map((a) => <option key={a.folder} value={a.folder} />)}</datalist>
-            <button>Upload</button>
+            <button>{t("Upload")}</button>
           </form>
         )}
         {albums.length > 0 && (
           <div className="pillnav" style={{ marginBottom: 14 }}>
-            <Link href={href(base, sp, { album: null })} className={album ? "" : "on"}>All photos</Link>
+            <Link href={href(base, sp, { album: null })} className={album ? "" : "on"}>{t("All photos")}</Link>
             {albums.map((a) => <Link key={a.folder} href={href(base, sp, { album: a.folder })} className={album === a.folder ? "on" : ""}>{a.folder} ({a.n})</Link>)}
           </div>
         )}
-        {rows.length === 0 && <div className="empty">No photos yet. Photos added to a task show up here too.</div>}
+        {rows.length === 0 && <div className="empty">{t("No photos yet. Photos added to a task show up here too.")}</div>}
         {[...days.entries()].map(([day, list]) => (
           <div key={day} style={{ marginBottom: 20 }}>
             <h2>{dmy(day)} <span className="muted" style={{ fontWeight: 400 }}>{list.length}</span></h2>
@@ -57,9 +59,9 @@ export default async function Photos({ params, searchParams }: { params: Promise
                   <figcaption>
                     <div>{f.name}</div>
                     <div className="spread muted">
-                      <span>{f.task_id ? <Link href={`/projects/${p.id}/tasks/${f.task_id}?tab=photos`}>Task #{f.task_number}</Link> : f.folder ?? f.by}</span>
+                      <span>{f.task_id ? <Link href={`/projects/${p.id}/tasks/${f.task_id}?tab=photos`}>{t("Task #{n}", { n: f.task_number ?? "" })}</Link> : f.folder ?? f.by}</span>
                       {canEdit && (
-                        <form action={deleteFile}><Hidden values={{ project_id: p.id, id: f.id, back }} /><ConfirmButton className="ghost sm" message="Delete this photo?">✕</ConfirmButton></form>
+                        <form action={deleteFile}><Hidden values={{ project_id: p.id, id: f.id, back }} /><ConfirmButton className="ghost sm" message={t("Delete this photo?")}>✕</ConfirmButton></form>
                       )}
                     </div>
                   </figcaption>

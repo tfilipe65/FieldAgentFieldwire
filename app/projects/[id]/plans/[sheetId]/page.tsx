@@ -7,11 +7,13 @@ import { dmy } from "@/lib/fmt";
 import { deleteSheet, saveSheet, uploadVersion } from "@/app/actions/plans";
 import { Flash, Hidden, sv, href, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
+import { getT } from "@/lib/i18n/server";
 import { PlanViewer, type Mark, type Pin } from "./PlanViewer";
 
 export default async function SheetPage({ params, searchParams }: { params: Promise<{ id: string; sheetId: string }>; searchParams: Promise<SP> }) {
   const { id, sheetId } = await params;
   const sp = await searchParams;
+  const { t } = await getT();
   const { p, canEdit } = await projectPage(id);
   const sheet = await q1<{ id: number; number: string; title: string; folder_id: number | null; scale_ppu: number | null }>(
     "SELECT id, number, title, folder_id, scale_ppu FROM plan_sheets WHERE id = $1 AND project_id = $2", [Number(sheetId), p.id]);
@@ -35,26 +37,26 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
   const markups = await q<Mark>("SELECT id, kind, color, data FROM plan_markups WHERE sheet_id = $1 ORDER BY id", [sheet.id]);
   const base = `/projects/${p.id}/plans`;
   const here = `${base}/${sheet.id}`;
-  const folderName = (fid: number | null) => folders.find((f) => f.id === fid)?.name ?? "No folder";
+  const folderName = (fid: number | null) => folders.find((f) => f.id === fid)?.name ?? t("No folder");
   const grouped = [...folders.map((f) => f.id), null].map((fid) => ({ fid, list: sheets.filter((s) => s.folder_id === fid) })).filter((g) => g.list.length);
 
   return (
     <>
       <div className="page-head">
-        <Link href={base} className="btn ghost sm">‹ Plans</Link>
+        <Link href={base} className="btn ghost sm">‹ {t("Plans")}</Link>
         <h1>{sheet.number} <span className="muted" style={{ fontWeight: 400 }}>{sheet.title}</span></h1>
         <div className="row" style={{ marginLeft: "auto" }}>
           <form className="row" action={here} style={{ gap: 6 }}>
-            <label className="row small" style={{ gap: 4 }}>Version
+            <label className="row small" style={{ gap: 4 }}>{t("Version")}
               <select name="v" defaultValue={String(cur.version_no)}>{versions.map((v) => <option key={v.version_no} value={v.version_no}>v{v.version_no} · {dmy(v.uploaded_at.slice(0, 10))}</option>)}</select></label>
             {versions.length > 1 && (
-              <label className="row small" style={{ gap: 4 }}>Compare with
+              <label className="row small" style={{ gap: 4 }}>{t("Compare with")}
                 <select name="cmp" defaultValue={cmp ? String(cmp.version_no) : ""}><option value="">—</option>{versions.filter((v) => v.version_no !== cur.version_no).map((v) => <option key={v.version_no} value={v.version_no}>v{v.version_no}</option>)}</select></label>
             )}
-            <label className="row small" style={{ gap: 4 }}><input type="checkbox" name="show" value="all" defaultChecked={sv(sp, "show") === "all"} /> Show verified</label>
-            <button className="ghost sm">Apply</button>
+            <label className="row small" style={{ gap: 4 }}><input type="checkbox" name="show" value="all" defaultChecked={sv(sp, "show") === "all"} /> {t("Show verified")}</label>
+            <button className="ghost sm">{t("Apply")}</button>
           </form>
-          {canEdit && <Link className="btn ghost sm" href={href(here, sp, { edit: "1" })}>Sheet options</Link>}
+          {canEdit && <Link className="btn ghost sm" href={href(here, sp, { edit: "1" })}>{t("Sheet options")}</Link>}
         </div>
       </div>
       <Flash sp={sp} />
@@ -65,7 +67,7 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
               <div className="folder">{folderName(g.fid)}</div>
               {g.list.map((s) => (
                 <Link key={s.id} href={`${base}/${s.id}`} className={`sheet${s.id === sheet.id ? " on" : ""}`}>
-                  <b>{s.number}</b><div className="muted small">{s.title} · {s.pins} pin{s.pins === 1 ? "" : "s"}</div>
+                  <b>{s.number}</b><div className="muted small">{s.title} · {s.pins === 1 ? t("1 pin") : t("{n} pins", { n: s.pins })}</div>
                 </Link>
               ))}
             </div>
@@ -85,31 +87,31 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
       {canEdit && sp.edit === "1" && (
         <div className="modal-bg">
           <div className="modal">
-            <h2>Sheet options</h2>
+            <h2>{t("Sheet options")}</h2>
             <form action={saveSheet} className="stack" style={{ marginBottom: 18 }}>
               <Hidden values={{ project_id: p.id, id: sheet.id, back: here }} />
               <div className="fields">
-                <label className="f"><span>Sheet number</span><input name="number" defaultValue={sheet.number} required /></label>
-                <label className="f"><span>Title</span><input name="title" defaultValue={sheet.title} required /></label>
-                <label className="f"><span>Folder</span>
-                  <select name="folder_id" defaultValue={sheet.folder_id ?? ""}><option value="">No folder</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
+                <label className="f"><span>{t("Sheet number")}</span><input name="number" defaultValue={sheet.number} required /></label>
+                <label className="f"><span>{t("Title")}</span><input name="title" defaultValue={sheet.title} required /></label>
+                <label className="f"><span>{t("Folder")}</span>
+                  <select name="folder_id" defaultValue={sheet.folder_id ?? ""}><option value="">{t("No folder")}</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
               </div>
-              <div className="row"><button>Save</button><Link className="btn ghost" href={here}>Close</Link></div>
+              <div className="row"><button>{t("Save")}</button><Link className="btn ghost" href={here}>{t("Close")}</Link></div>
             </form>
-            <h3>Upload a new version</h3>
+            <h3>{t("Upload a new version")}</h3>
             <form action={uploadVersion} className="dropzone" style={{ marginBottom: 18 }}>
               <Hidden values={{ project_id: p.id, sheet_id: sheet.id }} />
               <input type="file" name="file" accept="image/*,application/pdf" required />
-              <input name="note" placeholder="What changed? (optional)" style={{ flex: 1 }} />
-              <button>Upload version</button>
+              <input name="note" placeholder={t("What changed? (optional)")} style={{ flex: 1 }} />
+              <button>{t("Upload version")}</button>
             </form>
-            <h3>Version history</h3>
+            <h3>{t("Version history")}</h3>
             <table className="t" style={{ marginBottom: 18 }}>
               <tbody>{versions.map((v) => <tr key={v.version_no}><td>v{v.version_no}</td><td>{dmy(v.uploaded_at.slice(0, 10))}</td><td>{v.name}</td><td className="muted">{v.note}</td></tr>)}</tbody>
             </table>
             <form action={deleteSheet}>
               <Hidden values={{ project_id: p.id, id: sheet.id }} />
-              <ConfirmButton className="danger" message="Delete this sheet, all its versions and markups? Tasks pinned on it stay, but lose their pin.">Delete sheet</ConfirmButton>
+              <ConfirmButton className="danger" message={t("Delete this sheet, all its versions and markups? Tasks pinned on it stay, but lose their pin.")}>{t("Delete sheet")}</ConfirmButton>
             </form>
           </div>
         </div>
