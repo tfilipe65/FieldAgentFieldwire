@@ -33,7 +33,7 @@ export function ProgrammeImport({ projectId, existing }: { projectId: number; ex
           {state?.warnings?.map((w) => <div key={w} className="msg err" style={{ margin: 0 }}>{w}</div>)}
           <div style={{ maxHeight: 420, overflow: "auto" }}>
             <table className="t">
-              <thead><tr><th></th><th>{t("Task")}</th><th>{t("Resource")}</th><th>{t("Start")}</th><th>{t("Finish")}</th><th>{t("Type")}</th></tr></thead>
+              <thead><tr><th></th><th>{t("Task")}</th><th>{t("Resource")}</th><th>{t("Start")}</th><th>{t("Finish")}</th><th className="n">%</th><th>{t("Type")}</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i} style={r.summary ? { background: "#f6f8fa" } : undefined}>
@@ -42,6 +42,7 @@ export function ProgrammeImport({ projectId, existing }: { projectId: number; ex
                     <td className="small">{r.resource}</td>
                     <td>{dmy(r.start)}</td>
                     <td>{dmy(r.end)}</td>
+                    <td className="n small">{r.percent ?? ""}</td>
                     <td className="small">{r.summary ? t("Phase") : r.milestone ? t("Milestone") : t("Task")}{!r.summary && !r.start && !r.end && <span className="muted"> · {t("no dates")}</span>}</td>
                   </tr>
                 ))}

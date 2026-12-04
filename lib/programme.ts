@@ -81,39 +81,48 @@ const unxml = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").repla
 const colIndex = (ref: string) => { let n = 0; for (const ch of ref.replace(/[^A-Z]/gi, "").toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
 
 type Cell = string | number | null;
-function readXlsx(buf: Buffer): Cell[][] {
+/** Every visible sheet of the workbook, in order (a workbook often has a cover, a model and hidden working sheets). */
+function readXlsxSheets(buf: Buffer): Cell[][][] {
   const z = entries(buf);
   const text = (name: string) => z.get(name)?.().toString("utf8");
   const shared: string[] = [];
   const sst = text("xl/sharedStrings.xml");
   if (sst) for (const si of sst.matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(unxml([...si[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x) => x[1]).join("")));
-  // the first sheet of the workbook
-  let target = "xl/worksheets/sheet1.xml";
-  const wb = text("xl/workbook.xml"), rels = text("xl/_rels/workbook.xml.rels");
-  const rid = wb && /<sheet\b[^>]*r:id="([^"]+)"/.exec(wb)?.[1];
-  const rel = rid && rels && new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*>`).exec(rels)?.[0];
-  const tg = rel && /Target="([^"]+)"/.exec(rel)?.[1];
-  if (tg) target = tg.startsWith("/") ? tg.slice(1) : "xl/" + tg.replace(/^\.\//, "");
-  const sheet = text(target) ?? text([...z.keys()].find((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)) ?? "");
-  if (!sheet) throw new ProgrammeError("no sheet");
-  const rows: Cell[][] = [];
-  for (const row of sheet.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
-    const r: Cell[] = [];
-    for (const c of (row[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const ref = /\br="([A-Z]+\d+)"/.exec(c[1])?.[1], type = /\bt="(\w+)"/.exec(c[1])?.[1];
-      if (!ref) continue;
-      const body = c[2] ?? "";
-      const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
-      let val: Cell = null;
-      if (type === "s" && v !== undefined) val = shared[+v] ?? null;
-      else if (type === "inlineStr") val = unxml([...body.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x) => x[1]).join(""));
-      else if (type === "str" || type === "e") val = v === undefined ? null : unxml(v);
-      else if (v !== undefined) val = Number.isFinite(Number(v)) ? Number(v) : unxml(v);
-      r[colIndex(ref)] = val;
-    }
-    rows.push(r);
+  const wb = text("xl/workbook.xml") ?? "", rels = text("xl/_rels/workbook.xml.rels") ?? "";
+  const targets: string[] = [];
+  for (const m of wb.matchAll(/<sheet\b[^>]*>/g)) {
+    if (/state="(hidden|veryHidden)"/.test(m[0])) continue;
+    const rid = /r:id="([^"]+)"/.exec(m[0])?.[1];
+    const rel = rid && new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*>`).exec(rels)?.[0];
+    const tg = rel && /Target="([^"]+)"/.exec(rel)?.[1];
+    if (tg) targets.push(tg.startsWith("/") ? tg.slice(1) : "xl/" + tg.replace(/^\.\//, ""));
   }
-  return rows;
+  if (!targets.length) targets.push(...[...z.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort());
+  const out: Cell[][][] = [];
+  for (const target of targets.slice(0, 10)) {
+    const sheet = text(target);
+    if (!sheet) continue;
+    const rows: Cell[][] = [];
+    for (const row of sheet.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+      const r: Cell[] = [];
+      for (const c of (row[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = /\br="([A-Z]+\d+)"/.exec(c[1])?.[1], type = /\bt="(\w+)"/.exec(c[1])?.[1];
+        if (!ref) continue;
+        const body = c[2] ?? "";
+        const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+        let val: Cell = null;
+        if (type === "s" && v !== undefined) val = shared[+v] ?? null;
+        else if (type === "inlineStr") val = unxml([...body.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map((x) => x[1]).join(""));
+        else if (type === "str" || type === "e") val = v === undefined ? null : unxml(v);
+        else if (v !== undefined) val = Number.isFinite(Number(v)) ? Number(v) : unxml(v);
+        r[colIndex(ref)] = val;
+      }
+      rows.push(r);
+    }
+    out.push(rows);
+  }
+  if (!out.length) throw new ProgrammeError("no sheet");
+  return out;
 }
 
 // ---------- csv ----------
@@ -141,7 +150,7 @@ function readCsv(buf: Buffer): Cell[][] {
 // ---------- table to rows ----------
 const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
 const ALIASES: Record<string, string[]> = {
-  name: ["task name", "task", "name", "activity", "activity name", "description", "tarefa", "nome da tarefa", "nome", "atividade", "designacao", "descricao"],
+  name: ["task name", "task", "name", "activity", "activity name", "description", "main budget heading", "budget heading", "work package", "tarefa", "nome da tarefa", "nome", "atividade", "designacao", "descricao"],
   start: ["start", "start date", "begin", "inicio", "data inicio", "data de inicio", "comeco"],
   end: ["finish", "end", "end date", "finish date", "due", "due date", "fim", "data fim", "data de fim", "termino", "data de termino", "conclusao", "data limite", "prazo"],
   duration: ["duration", "dur", "days", "duracao", "dias"],
@@ -150,6 +159,7 @@ const ALIASES: Record<string, string[]> = {
   level: ["outline level", "level", "nivel da estrutura de topicos", "nivel"],
   wbs: ["wbs", "edt"],
   group: ["phase", "group", "fase", "grupo", "category", "categoria"],
+  status: ["status", "estado", "situacao"],
   resource: ["resource", "resource names", "resource name", "recurso", "recursos", "responsavel", "subempreiteiro", "empresa"],
 };
 const truthy = (v: Cell) => v != null && /^(1|true|yes|y|x|sim|s|verdadeiro)$/i.test(String(v).trim());
@@ -177,10 +187,12 @@ function tableToRows(table: Cell[][]): { rows: ProgRow[]; warnings: string[] } {
     let start = col.start !== undefined ? parseDate(r[col.start]) : null, end = col.end !== undefined ? parseDate(r[col.end]) : null;
     if (col.start !== undefined && r[col.start] != null && r[col.start] !== "" && !start) badDates++;
     if (col.end !== undefined && r[col.end] != null && r[col.end] !== "" && !end) badDates++;
+    if (!start && !end && name.length > 70) continue;
     const dm = col.duration !== undefined ? /(\d+(?:[.,]\d+)?)/.exec(String(r[col.duration] ?? "")) : null;
     const dur = dm ? Number(dm[1].replace(",", ".")) : null;
     if (!end && start && dur != null && dur > 0) end = addWorkdays(start, dur);
     if (!start && end) start = end;
+    const stText = col.status !== undefined ? norm(r[col.status]) : "";
     const pcText = col.percent !== undefined ? String(r[col.percent] ?? "").replace("%", "").replace(",", ".").trim() : "";
     const pc = pcText === "" ? NaN : Number(pcText);
     let level = 1;
@@ -190,7 +202,7 @@ function tableToRows(table: Cell[][]): { rows: ProgRow[]; warnings: string[] } {
     raw.push({
       name, level, start, end, dur,
       milestone: (col.milestone !== undefined && truthy(r[col.milestone])) || dur === 0 || (!!start && start === end && /milestone|marco/i.test(name)),
-      percent: Number.isFinite(pc) ? pc : null,
+      percent: Number.isFinite(pc) ? pc : /^(completed|complete|done|concluid|concluido|feito|terminad)/.test(stText) ? 100 : null,
       group: col.group !== undefined && r[col.group] != null && String(r[col.group]).trim() ? String(r[col.group]).trim() : null,
       resource: col.resource !== undefined && r[col.resource] != null && String(r[col.resource]).trim() ? String(r[col.resource]).trim().slice(0, 120) : null,
     });
@@ -235,6 +247,32 @@ function readMsProject(buf: Buffer): { rows: ProgRow[]; warnings: string[] } {
   return { rows, warnings: [] };
 }
 
+const DONE = /^(completed|complete|done|concluid|concluido|feito|terminad)/;
+/** Rows without a % complete take it from a Status column on any sheet of the workbook that lists the same task names. */
+function applyStatuses(rows: ProgRow[], sheets: Cell[][][]) {
+  const done = new Set<string>();
+  for (const tbl of sheets) {
+    let nameCol = -1, stCol = -1, hdr = -1;
+    for (let i = 0; i < Math.min(tbl.length, 25) && hdr < 0; i++) {
+      nameCol = -1; stCol = -1;
+      (tbl[i] ?? []).forEach((c, j) => { const h = norm(c); if (nameCol < 0 && ALIASES.name.includes(h)) nameCol = j; if (stCol < 0 && ALIASES.status.includes(h)) stCol = j; });
+      if (nameCol >= 0 && stCol >= 0) hdr = i;
+    }
+    if (hdr < 0) continue;
+    for (const r of tbl.slice(hdr + 1)) if (r && DONE.test(norm(r[stCol])) && norm(r[nameCol])) done.add(norm(r[nameCol]));
+  }
+  for (const r of rows) if (r.percent == null && done.has(norm(r.name))) r.percent = 100;
+}
+
+/** The first sheet whose rows have the columns we need; the others (covers, notes, working sheets) are skipped. */
+function firstSheetWithColumns(sheets: Cell[][][]): { rows: ProgRow[]; warnings: string[] } {
+  let last: unknown;
+  for (const tbl of sheets) {
+    try { const r = tableToRows(tbl); if (r.rows.length) { applyStatuses(r.rows, sheets); return r; } } catch (e) { last = e; }
+  }
+  throw last ?? new ProgrammeError("no-columns");
+}
+
 // ---------- entry point ----------
 /** Throws ProgrammeError with code "type" | "size" | "empty" | "no-columns" | "unreadable". */
 export function parseProgramme(filename: string, buf: Buffer): Parsed {
@@ -242,7 +280,7 @@ export function parseProgramme(filename: string, buf: Buffer): Parsed {
   const ext = (/\.([a-z0-9]+)$/i.exec(filename)?.[1] ?? "").toLowerCase();
   let out: { rows: ProgRow[]; warnings: string[] }, format: Parsed["format"];
   try {
-    if (ext === "xlsx" || ext === "xlsm") { format = "xlsx"; out = tableToRows(readXlsx(buf)); }
+    if (ext === "xlsx" || ext === "xlsm") { format = "xlsx"; out = firstSheetWithColumns(readXlsxSheets(buf)); }
     else if (ext === "csv" || ext === "txt") { format = "csv"; out = tableToRows(readCsv(buf)); }
     else if (ext === "xml") { format = "msproject"; out = readMsProject(buf); }
     else throw new ProgrammeError("type");
@@ -254,13 +292,13 @@ export function parseProgramme(filename: string, buf: Buffer): Parsed {
   return { ...out, rows: out.rows.slice(0, 2000), format };
 }
 
-/** A plain table from an Excel or CSV file (for other imports, such as the budget). */
-export function readTable(filename: string, buf: Buffer): (string | number | null)[][] {
+/** Every sheet of an Excel file (or the one table of a CSV), for other imports such as the budget. */
+export function readTables(filename: string, buf: Buffer): (string | number | null)[][][] {
   if (buf.length > MAX_BYTES) throw new ProgrammeError("size");
   const ext = (/\.([a-z0-9]+)$/i.exec(filename)?.[1] ?? "").toLowerCase();
   try {
-    if (ext === "xlsx" || ext === "xlsm") return readXlsx(buf);
-    if (ext === "csv" || ext === "txt") return readCsv(buf);
+    if (ext === "xlsx" || ext === "xlsm") return readXlsxSheets(buf);
+    if (ext === "csv" || ext === "txt") return [readCsv(buf)];
   } catch {
     throw new ProgrammeError("unreadable");
   }

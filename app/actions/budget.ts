@@ -7,7 +7,7 @@ import { fail } from "@/lib/fail";
 import { s, id } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { getT } from "@/lib/i18n/server";
-import { ProgrammeError, readTable } from "@/lib/programme";
+import { ProgrammeError, readTables } from "@/lib/programme";
 
 const base = (pid: number) => `/projects/${pid}/budget`;
 const KINDS = ["committed", "direct", "pending"];
@@ -124,9 +124,9 @@ export type BudgetReadState = { error?: string; filename?: string; rows?: { code
 
 const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const HEAD: Record<string, string[]> = {
-  code: ["code", "cost code", "budget code", "ref", "codigo", "codigo de custo", "artigo", "capitulo", "n"],
+  code: ["code", "cost code", "budget code", "item", "ref", "codigo", "codigo de custo", "artigo", "capitulo", "n", "id"],
   description: ["description", "name", "trade", "section", "designacao", "descricao", "nome", "especialidade", "capitulos"],
-  amount: ["amount", "original budget", "budget", "cost", "total", "valor", "orcamento", "orcamento original", "custo", "preco"],
+  amount: ["amount", "original budget", "budget", "cost", "total", "total target budget", "target budget", "valor", "orcamento", "orcamento original", "custo", "preco"],
 };
 
 /** "€ 38 000,00", "38.000,00", "38,000.50", 38000 → a number (or null). */
@@ -149,12 +149,22 @@ export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Prom
   const f = fd.get("file");
   if (typeof f !== "object" || f === null || !("arrayBuffer" in f) || f.size === 0) return { error: t("Choose a file first") };
   try {
-    const table = readTable((f as File).name, Buffer.from(await (f as File).arrayBuffer()));
-    let hdr = -1, col: Record<string, number> = {};
-    for (let i = 0; i < Math.min(table.length, 25) && hdr < 0; i++) {
-      const found: Record<string, number> = {};
-      (table[i] ?? []).forEach((cell, j) => { const h = norm(cell); if (h) for (const [k, list] of Object.entries(HEAD)) if (!(k in found) && list.includes(h)) found[k] = j; });
-      if ("amount" in found && ("code" in found || "description" in found)) { hdr = i; col = found; }
+    // the first sheet (a workbook can have a cover and several sheets) with a heading row that has an amount column and a code or description
+    let table: (string | number | null)[][] = [], hdr = -1, col: Record<string, number> = {};
+    for (const tbl of readTables((f as File).name, Buffer.from(await (f as File).arrayBuffer()))) {
+      for (let i = 0; i < Math.min(tbl.length, 30) && hdr < 0; i++) {
+        const found: Record<string, number> = {};
+        (tbl[i] ?? []).forEach((cell, j) => {
+          const h = norm(cell);
+          if (!h) return;
+          let hit = false;
+          for (const [k, list] of Object.entries(HEAD)) if (!(k in found) && list.includes(h)) { found[k] = j; hit = true; }
+          // "TOTAL (TARGET BUDGET)", "Valor sem IVA", ...: any other heading that talks about money is the amount
+          if (!hit && !("amount" in found) && /(total|budget|valor|amount|orcamento|custo|cost)/.test(h)) found.amount = j;
+        });
+        if ("amount" in found && ("code" in found || "description" in found)) { hdr = i; col = found; table = tbl; }
+      }
+      if (hdr >= 0) break;
     }
     if (hdr < 0) return { error: t("Could not find the columns. The first rows need headings such as Code, Description and Amount (or Código, Descrição and Valor).") };
     const have = new Set((await q<{ code: string }>("SELECT lower(code) AS code FROM budget_lines WHERE project_id = $1", [pid])).map((r) => r.code));
