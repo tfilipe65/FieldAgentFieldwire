@@ -5,4 +5,6 @@
     CreateShortCut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "" "$INSTDIR\siteagent.ico" 0
   IfFileExists "$SMPROGRAMS\${PRODUCTNAME}.lnk" 0 +2
     CreateShortCut "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe" "" "$INSTDIR\siteagent.ico" 0
+  ; tell Explorer the icons changed, so it redraws them instead of showing a stale blank one
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
