@@ -4,21 +4,24 @@ import { q } from "@/lib/db";
 import { budgetRows, sumRows, type BudgetRow } from "@/lib/budget";
 import { dmy, dt, today } from "@/lib/fmt";
 import { eur } from "@/lib/controls";
-import { addBudgetLine, addBudgetMod, addCostEntry, deleteBudgetLine, deleteBudgetMod, deleteCostEntry, saveBudgetLine, transferBudget } from "@/app/actions/budget";
+import { addBudgetLine, addBudgetMod, clearBudget, addCostEntry, deleteBudgetLine, deleteBudgetMod, deleteCostEntry, saveBudgetLine, transferBudget } from "@/app/actions/budget";
 import { PrintButton } from "@/app/ui/PrintButton";
+import { LineToggle } from "@/app/ui/LineToggle";
+import { TypeToConfirm } from "@/app/ui/TypeToConfirm";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { getT } from "@/lib/i18n/server";
 import { Flash, Hidden, sv, type SP } from "@/app/ui/bits";
 
 type Mod = { id: number; line_id: number; code: string; description: string; amount: number; reason: string | null; mod_date: string; transfer_id: number | null; by: string | null };
 type Cost = { id: number; line_id: number; code: string; kind: string; description: string; party: string | null; amount: number; entry_date: string; by: string | null };
+type Part = { line_id: number; code: string; description: string; unit: string; qty: number | null; rate: number | null; amount: number; is_group: boolean; level: number };
 type Hist = { id: number; at: string; action: string; detail: string | null; by: string | null };
 const KINDS = [["committed", "Committed"], ["direct", "Direct cost"], ["pending", "Pending cost change"]] as const;
 
 export default async function Budget({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
   const sp = await searchParams;
-  const { p, canEdit } = await projectPage(id);
+  const { p, canEdit, isAdmin } = await projectPage(id);
   const { t, tag } = await getT();
   const tab = ["mods", "costs", "history"].includes(sv(sp, "tab")) ? sv(sp, "tab") : "budget";
   const base = `/projects/${p.id}/budget`;
@@ -32,17 +35,21 @@ export default async function Budget({ params, searchParams }: { params: Promise
     tab === "history" ? q<Hist>("SELECT a.id, a.at, a.action, a.detail, u.name AS by FROM activity a LEFT JOIN users u ON u.id = a.user_id WHERE a.project_id = $1 AND a.entity = 'budget' ORDER BY a.at DESC, a.id DESC LIMIT 300", [p.id]) : Promise.resolve([] as Hist[]),
   ]);
   const m = (v: number, bold?: boolean) => <span className={v < 0 ? "neg" : undefined} style={bold ? { fontWeight: 700 } : undefined}>{eur(v, tag)}</span>;
-  const itemN = new Map((await q<{ line_id: number; n: number }>("SELECT i.line_id, count(*)::int AS n FROM budget_items i JOIN budget_lines b ON b.id = i.line_id WHERE b.project_id = $1 AND NOT i.is_group GROUP BY i.line_id", [p.id])).map((r) => [r.line_id, r.n]));
-  const inboxN = canEdit ? ((await q<{ n: number }>("SELECT count(*)::int AS n FROM budget_inbox WHERE handled_at IS NULL"))[0]?.n ?? 0) : 0;
-  const editing = canEdit && sv(sp, "edit") ? rows.find((r) => r.id === Number(sv(sp, "edit"))) : undefined;
+  // the lines each trade is made of (from the Offsider Estimator), shown under the trade when it is opened
+  const parts = new Map<number, Part[]>();
+  for (const i of await q<Part>("SELECT i.line_id, i.code, i.description, i.unit, i.qty, i.rate, i.amount, i.is_group, i.level FROM budget_items i JOIN budget_lines b ON b.id = i.line_id WHERE b.project_id = $1 ORDER BY i.line_id, i.sort_order, i.id", [p.id])) parts.set(i.line_id, [...(parts.get(i.line_id) ?? []), i]);
+  const itemN = new Map([...parts].map(([k, v]) => [k, v.filter((i) => !i.is_group).length]));
+  const num2 = (v: number | null) => (v === null ? "" : new Intl.NumberFormat(tag, { maximumFractionDigits: 2 }).format(Number(v)));
+  const inboxN = isAdmin ? ((await q<{ n: number }>("SELECT count(*)::int AS n FROM budget_inbox WHERE handled_at IS NULL"))[0]?.n ?? 0) : 0;
+  const editing = isAdmin && sv(sp, "edit") ? rows.find((r) => r.id === Number(sv(sp, "edit"))) : undefined;
   const newKind = canEdit ? sv(sp, "new") : "";
   const t0 = today();
   const lineOptions = () => rows.map((r) => <option key={r.id} value={r.id}>{r.code} {r.description}</option>);
-  const tabs: [string, string, number | null][] = [["budget", t("Budget"), null], ["mods", t("Budget modifications"), mods.length], ["costs", t("Costs"), costs.length], ["history", t("Change history"), null]];
+  const tabs: [string, string, number | null][] = [["budget", t("Budget"), null], ["mods", t("Variations"), mods.length], ["costs", t("Costs"), costs.length], ["history", t("Change history"), null]];
   const imported = sv(sp, "imported").split("-").map(Number);
 
   const cols: [string, (r: BudgetRow | typeof tot) => number, boolean?][] = [
-    ["Original Budget", (r) => r.original], ["Budget Modifications", (r) => r.mods], ["Approved COs", (r) => r.approved], ["Revised Budget", (r) => r.revised, true],
+    ["Original Budget", (r) => r.original], ["Variations", (r) => r.mods], ["Approved COs", (r) => r.approved], ["Revised Budget", (r) => r.revised, true],
     ["Pending Budget Changes", (r) => r.pending], ["Projected Budget", (r) => r.projectedBudget, true], ["Committed Costs", (r) => r.committed], ["Direct Costs", (r) => r.direct],
     ["Pending Cost Changes", (r) => r.pendingCost], ["Projected Costs", (r) => r.projectedCosts, true], ["Forecast To Complete", (r) => r.ftc], ["Estimated Cost at Completion", (r) => r.estimate, true],
     ["Projected over / under", (r) => r.overUnder, true],
@@ -54,56 +61,79 @@ export default async function Budget({ params, searchParams }: { params: Promise
         <h1>{t("Budget")}</h1><span className="muted">{t("What the job is expected to cost, line by line")}</span>
         <div className="row" style={{ marginLeft: "auto" }}>
           <PrintButton />
-          {canEdit && <Link className="btn ghost" href={`${base}/import`}>{t("Import the budget")}</Link>}
-          {canEdit && tab === "budget" && <Link className="btn" href={`${base}?new=line`}>+ {t("Add budget line")}</Link>}
-          {canEdit && tab === "mods" && <><Link className="btn ghost" href={`${base}?tab=mods&new=transfer`}>{t("Transfer between lines")}</Link><Link className="btn" href={`${base}?tab=mods&new=mod`}>+ {t("New modification")}</Link></>}
+          {isAdmin && tab === "budget" && rows.length > 0 && <Link className="btn ghost" href={`${base}?clear=1`}>{t("Clear the budget")}</Link>}
+          {isAdmin && <Link className="btn ghost" href={`${base}/import`}>{t("Import the budget")}</Link>}
+          {isAdmin && tab === "budget" && <Link className="btn" href={`${base}?new=line`}>+ {t("Add budget line")}</Link>}
+          {canEdit && tab === "mods" && <><Link className="btn ghost" href={`${base}?tab=mods&new=transfer`}>{t("Transfer between lines")}</Link><Link className="btn" href={`${base}?tab=mods&new=mod`}>+ {t("New variation")}</Link></>}
           {canEdit && tab === "costs" && <Link className="btn" href={`${base}?tab=costs&new=cost`}>+ {t("Add cost")}</Link>}
         </div>
       </div>
       <div className="main">
         <Flash sp={sp} />
-        {canEdit && inboxN > 0 && (
+        {isAdmin && inboxN > 0 && (
           <div className="msg" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
             <span>{inboxN === 1 ? t("The Offsider Estimator has sent a budget.") : t("The Offsider Estimator has sent {n} budgets.", { n: inboxN })}</span>
             <Link className="btn sm" href={`${base}/import`}>{t("Choose the project and import it")}</Link>
           </div>
         )}
+        {sv(sp, "cleared") && <div className="msg ok noprint">{t("The budget is cleared. Import it again or add the lines by hand.")}</div>}
         {sv(sp, "imported") && <div className="msg ok noprint">{t("Budget imported: {n} lines added, {m} updated.", { n: imported[0] || 0, m: imported[1] || 0 })}</div>}
         <div className="tabs noprint" style={{ margin: "0 0 12px" }}>
           {tabs.map(([k, label, count]) => <Link key={k} href={k === "budget" ? base : `${base}?tab=${k}`} className={tab === k ? "on" : ""}>{label}{count ? ` (${count})` : ""}</Link>)}
         </div>
 
         {tab === "budget" && (rows.length === 0 ? (
-          <div className="empty">{t("No budget yet.")} {canEdit && <>{t("Import the original budget from your estimate, or")} <Link href={`${base}/import`}>{t("import it from a spreadsheet")}</Link>, {t("or add the lines by hand.")}</>}</div>
+          <div className="empty">{t("No budget yet.")} {isAdmin && <>{t("Import the original budget from your estimate, or")} <Link href={`${base}/import`}>{t("import it from a spreadsheet")}</Link>, {t("or add the lines by hand.")}</>}</div>
         ) : (
           <>
             <div className="bud">
               <table className="t bt">
-                <thead><tr><th className="sticky c1">{t("Budget code")}</th><th className="sticky c2">{t("Description")}</th>{cols.map(([h]) => <th key={h} className="n">{t(h)}</th>)}</tr></thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
+                <thead><tr><th className="sticky c1">{t("Budget code")}</th><th className="sticky c2">{t("Description")}</th>{cols.map(([h]) => <th key={h} className={h.length > 17 ? "n w" : "n"}>{t(h)}</th>)}</tr></thead>
+                {rows.map((r) => (
+                  <tbody key={r.id} className="bl">
+                    <tr>
                       <td className="sticky c1"><b>{r.code}</b></td>
-                      <td className="sticky c2">{canEdit ? <Link href={`${base}?edit=${r.id}`}>{r.description}</Link> : r.description}{r.manual_ftc !== null && <span className="chip" style={{ marginLeft: 6 }}>{t("manual FTC")}</span>}{itemN.has(r.id) && <Link className="chip noprint" style={{ marginLeft: 6 }} href={`${base}/${r.id}`}>{itemN.get(r.id) === 1 ? t("Breakup: 1 item") : t("Breakup: {n} items", { n: itemN.get(r.id) ?? 0 })}</Link>}</td>
+                      <td className="sticky c2">{r.description}{r.manual_ftc !== null && <span className="chip" style={{ marginLeft: 6 }}>{t("manual FTC")}</span>}{itemN.has(r.id) && <LineToggle openLabel={t("Show the lines")} closeLabel={t("Hide the lines")} />}{isAdmin && <Link className="muted small noprint" style={{ marginLeft: 8 }} href={`${base}?edit=${r.id}`}>{t("edit")}</Link>}</td>
                       {cols.map(([h, f, strong]) => <td key={h} className="n">{m(f(r), strong)}</td>)}
                     </tr>
-                  ))}
+                    {(parts.get(r.id) ?? []).length > 0 && (
+                      <tr className="bl-items bl-head">
+                        <td className="sticky c1"></td>
+                        <td className="sticky c2"></td>
+                        <td className="u">{t("Unit")}</td><td className="n">{t("Quantity")}</td><td className="n">{t("Rate")}</td><td className="n">{t("Total")}</td>
+                        <td colSpan={cols.length - 4}></td>
+                      </tr>
+                    )}
+                    {(parts.get(r.id) ?? []).map((i, k) => (
+                      <tr key={k} className={`bl-items${i.is_group ? " grp" : ""}`}>
+                        <td className="sticky c1 muted small">{i.code}</td>
+                        <td className="sticky c2 desc" style={{ paddingLeft: i.level ? 30 : 16 }}>{i.description}</td>
+                        <td className="u">{!i.is_group && i.unit}</td>
+                        <td className="n">{!i.is_group && i.qty !== null && num2(i.qty)}</td>
+                        <td className="n">{!i.is_group && i.rate !== null && eur(Number(i.rate), tag)}</td>
+                        <td className="n">{m(Number(i.amount))}</td>
+                        <td colSpan={cols.length - 4}></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                ))}
+                <tbody>
                   <tr className="tot"><td className="sticky c1"></td><td className="sticky c2"><b>{t("Grand totals")}</b></td>{cols.map(([h, f]) => <td key={h} className="n">{m(f(tot), true)}</td>)}</tr>
                 </tbody>
               </table>
             </div>
-            <p className="muted small">{t("Revised budget = original + modifications + approved changes. Projected budget = revised + pending changes. Projected costs = committed + direct costs + pending cost changes. Forecast to complete = what is left of the projected budget (or the figure typed on the line). Over / under = projected budget − estimated cost at completion. Negative values show in red. All amounts net of IVA.")}</p>
+            <p className="muted small">{t("Revised budget = original + variations + approved changes. Projected budget = revised + pending changes. Projected costs = committed + direct costs + pending cost changes. Forecast to complete = what is left of the projected budget (or the figure typed on the line). Over / under = projected budget − estimated cost at completion. Negative values show in red. All amounts net of IVA.")}</p>
           </>
         ))}
 
-        {tab === "mods" && (mods.length === 0 ? <div className="empty">{t("No modifications yet. Move money between lines, or add to or take from a line, and say why.")}</div> : (
+        {tab === "mods" && (mods.length === 0 ? <div className="empty">{t("No variations yet. Move money between lines, or add to or take from a line, and say why.")}</div> : (
           <table className="t">
             <thead><tr><th>{t("Date")}</th><th>{t("Budget code")}</th><th>{t("Description")}</th><th className="n">{t("Amount")}</th><th>{t("Reason")}</th><th>{t("By")}</th><th></th></tr></thead>
             <tbody>{mods.map((x) => (
               <tr key={x.id}>
                 <td>{dmy(x.mod_date)}</td><td><b>{x.code}</b></td><td>{x.description}{x.transfer_id && <span className="chip" style={{ marginLeft: 6 }}>{t("transfer")}</span>}</td>
                 <td className="n">{m(Number(x.amount))}</td><td className="small">{x.reason}</td><td className="small">{x.by}</td>
-                <td className="n">{canEdit && <form action={deleteBudgetMod}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={x.transfer_id ? t("Remove this transfer (both lines)?") : t("Remove this modification?")}>{t("remove")}</ConfirmButton></form>}</td>
+                <td className="n">{isAdmin && <form action={deleteBudgetMod}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={x.transfer_id ? t("Remove this transfer (both lines)?") : t("Remove this variation?")}>{t("remove")}</ConfirmButton></form>}</td>
               </tr>))}</tbody>
           </table>
         ))}
@@ -115,7 +145,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
               <tr key={x.id}>
                 <td>{dmy(x.entry_date)}</td><td className="small">{t(KINDS.find(([k]) => k === x.kind)?.[1] ?? x.kind)}</td><td><b>{x.code}</b></td><td>{x.party}</td><td>{x.description}</td>
                 <td className="n">{m(Number(x.amount))}</td>
-                <td className="n">{canEdit && <form action={deleteCostEntry}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={t("Remove this cost?")}>{t("remove")}</ConfirmButton></form>}</td>
+                <td className="n">{isAdmin && <form action={deleteCostEntry}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={t("Remove this cost?")}>{t("remove")}</ConfirmButton></form>}</td>
               </tr>))}</tbody>
           </table>
         ))}
@@ -128,7 +158,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
         ))}
       </div>
 
-      {canEdit && (newKind === "line" || editing) && (
+      {isAdmin && (newKind === "line" || editing) && (
         <div className="modal-bg">
           <div className="modal narrow">
             <form action={editing ? saveBudgetLine : addBudgetLine}>
@@ -143,18 +173,31 @@ export default async function Budget({ params, searchParams }: { params: Promise
               {editing && <div className="muted small" style={{ marginTop: 6 }}>{t("Leave the forecast empty to work it out from the budget and the costs.")}</div>}
               <div className="row" style={{ marginTop: 14 }}>
                 <button>{t("Save")}</button><Link className="btn ghost" href={base}>{t("Cancel")}</Link>
-                {editing && <ConfirmButton className="link muted small" message={t("Delete this budget line with its modifications and costs?")} formAction={deleteBudgetLine}>{t("Delete line")}</ConfirmButton>}
+                {editing && <ConfirmButton className="link muted small" message={t("Delete this budget line with its variations and costs?")} formAction={deleteBudgetLine}>{t("Delete line")}</ConfirmButton>}
               </div>
             </form>
           </div>
         </div>
       )}
 
+      {isAdmin && sv(sp, "clear") && rows.length > 0 && (
+        <div className="modal-bg"><div className="modal narrow">
+          <form action={clearBudget}>
+            <Hidden values={{ project_id: p.id }} />
+            <h2>{t("Clear the budget?")}</h2>
+            <p>{t("This deletes all {n} budget lines of this project, with their breakup, {m} variations and {c} costs. It cannot be undone.", { n: rows.length, m: mods.length, c: costs.length })}</p>
+            <p className="muted small">{t("A backup copy is saved first, in the budget-backups folder of the SiteAgent data.")}</p>
+            <TypeToConfirm word={t("DELETE")} prompt={t("To go ahead, type {word}", { word: t("DELETE") })} buttonLabel={t("Delete the whole budget")} />
+            <Link className="btn ghost" style={{ marginLeft: 8 }} href={base}>{t("Cancel")}</Link>
+          </form>
+        </div></div>
+      )}
+
       {canEdit && newKind === "mod" && (
         <div className="modal-bg"><div className="modal narrow">
           <form action={addBudgetMod}>
             <Hidden values={{ project_id: p.id }} />
-            <h2>{t("New budget modification")}</h2>
+            <h2>{t("New variation")}</h2>
             <div className="fields">
               <label className="f wide"><span>{t("Budget line")}</span><select name="line_id" required defaultValue="">{<option value="" disabled>{t("Choose a line")}</option>}{lineOptions()}</select></label>
               <label className="f"><span>{t("Amount (€, plus or minus)")}</span><input name="amount" inputMode="decimal" required placeholder="-4 200,00" /></label>

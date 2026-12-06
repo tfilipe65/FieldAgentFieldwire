@@ -44,7 +44,7 @@ export function BudgetImport({ projectId, initial }: { projectId: number; initia
               </tbody>
             </table>
           </div>
-          <div className="row"><button>{t("Add the ticked lines to the budget")}</button><span className="muted small">{t("A line with a code that is already there gets the new original budget; its modifications and costs stay.")}</span></div>
+          <div className="row"><button>{t("Add the ticked lines to the budget")}</button><span className="muted small">{t("A line with a code that is already there gets the new original budget; its variations and costs stay.")}</span></div>
         </form>
       )}
     </div>

@@ -8,13 +8,16 @@ import { s, id } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { getT } from "@/lib/i18n/server";
 import { ProgrammeError, readTables } from "@/lib/programme";
+import fs from "fs";
+import path from "path";
+import { dataDir } from "@/lib/data-dir";
 
 const base = (pid: number) => `/projects/${pid}/budget`;
 const KINDS = ["committed", "direct", "pending"];
 
 export async function addBudgetLine(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  const { u } = await projectAction(pid, "edit");
+  const { u } = await projectAction(pid, "admin");
   const { t } = await getT();
   const code = s(fd, "code"), desc = s(fd, "description");
   if (!code || !desc) fail(`${base(pid)}?new=line`, t("A budget line needs a code and a description"));
@@ -26,7 +29,7 @@ export async function addBudgetLine(fd: FormData) {
 
 export async function saveBudgetLine(fd: FormData) {
   const pid = id(fd, "project_id")!, lid = id(fd, "id")!;
-  const { u } = await projectAction(pid, "edit");
+  const { u } = await projectAction(pid, "admin");
   const { t } = await getT();
   const code = s(fd, "code"), desc = s(fd, "description");
   if (!code || !desc) fail(`${base(pid)}?edit=${lid}`, t("A budget line needs a code and a description"));
@@ -36,15 +39,57 @@ export async function saveBudgetLine(fd: FormData) {
   redirect(`${base(pid)}?saved=1`);
 }
 
+/**
+ * Fail-safe before anything of the budget is deleted: a copy of what is about to go (lines, breakup, variations, costs) is written to
+ * <data folder>\budget-backups first. When the copy cannot be written, nothing is deleted. Returns the file name.
+ */
+async function snapshotBudget(pid: number, lineId: number | null): Promise<string> {
+  const where = lineId === null ? "project_id = $1" : "project_id = $1 AND id = $2";
+  const args = lineId === null ? [pid] : [pid, lineId];
+  const lines = await q<Record<string, unknown> & { id: number }>(`SELECT * FROM budget_lines WHERE ${where} ORDER BY sort_order, id`, args);
+  const ids = lines.map((l) => l.id);
+  const [items, mods, costs] = ids.length === 0 ? [[], [], []] : await Promise.all([
+    q("SELECT * FROM budget_items WHERE line_id = ANY($1::int[]) ORDER BY line_id, sort_order, id", [ids]),
+    q("SELECT * FROM budget_mods WHERE line_id = ANY($1::int[]) ORDER BY id", [ids]),
+    q("SELECT * FROM cost_entries WHERE line_id = ANY($1::int[]) ORDER BY id", [ids]),
+  ]);
+  const dir = path.join(dataDir(), "budget-backups");
+  fs.mkdirSync(dir, { recursive: true });
+  const name = `budget-project${pid}${lineId === null ? "" : `-line${lineId}`}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, JSON.stringify({ project_id: pid, saved_at: new Date().toISOString(), lines, items, mods, costs }, null, 1));
+  if (!fs.existsSync(file) || fs.statSync(file).size === 0) throw new Error("The backup file was not written");
+  return name;
+}
+
 export async function deleteBudgetLine(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  const { u } = await projectAction(pid, "edit");
-  const row = await q1<{ code: string; description: string }>("SELECT code, description FROM budget_lines WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+  const { u } = await projectAction(pid, "admin");
+  const { t } = await getT();
+  const lid = id(fd, "id");
+  const row = await q1<{ code: string; description: string }>("SELECT code, description FROM budget_lines WHERE id = $1 AND project_id = $2", [lid, pid]);
   if (row) {
-    await q("DELETE FROM budget_lines WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
+    try { await snapshotBudget(pid, lid); } catch { fail(`${base(pid)}?edit=${lid}`, t("Nothing was deleted: the backup copy could not be saved.")); }
+    await q("DELETE FROM budget_lines WHERE id = $1 AND project_id = $2", [lid, pid]);
     await logActivity(pid, "budget", null, u.uid, "deleted budget line", `${row.code} ${row.description}`);
   }
   redirect(`${base(pid)}?saved=1`);
+}
+
+/** Starts the budget again: every line of the project goes, with its breakup, variations and costs. Needs the typed word, and a backup copy is saved first. */
+export async function clearBudget(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const { u } = await projectAction(pid, "admin");
+  const { t } = await getT();
+  const word = (s(fd, "confirm_word") ?? "").trim().toLowerCase();
+  if (word !== "delete" && word !== t("DELETE").toLowerCase()) fail(`${base(pid)}?clear=1`, t("Nothing was deleted: the word was not typed."));
+  const n = await q1<{ n: number }>("SELECT count(*)::int AS n FROM budget_lines WHERE project_id = $1", [pid]);
+  if (!n || n.n === 0) redirect(base(pid));
+  let backup: string;
+  try { backup = await snapshotBudget(pid, null); } catch { fail(`${base(pid)}?clear=1`, t("Nothing was deleted: the backup copy could not be saved.")); }
+  await q("DELETE FROM budget_lines WHERE project_id = $1", [pid]); // the breakup, variations and costs follow (cascade); changes keep, unlinked
+  await logActivity(pid, "budget", null, u.uid, "cleared the budget", `${n.n} (${backup})`);
+  redirect(`${base(pid)}?cleared=1`);
 }
 
 /** Money added to a line (plus) or taken from it (minus). */
@@ -58,7 +103,7 @@ export async function addBudgetMod(fd: FormData) {
   const row = await q1<{ code: string }>("SELECT code FROM budget_lines WHERE id = $1 AND project_id = $2", [line, pid]);
   if (!row) fail(back, t("Choose the line and type an amount (plus or minus)"));
   await q("INSERT INTO budget_mods (project_id, line_id, amount, reason, mod_date, created_by) VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6)", [pid, line, amount, s(fd, "reason"), s(fd, "mod_date"), u.uid]);
-  await logActivity(pid, "budget", line, u.uid, "budget modification", `${row!.code}: ${amount! > 0 ? "+" : ""}${amount}`);
+  await logActivity(pid, "budget", line, u.uid, "variation", `${row!.code}: ${amount! > 0 ? "+" : ""}${amount}`);
   redirect(`${base(pid)}?tab=mods&saved=1`);
 }
 
@@ -84,12 +129,12 @@ export async function transferBudget(fd: FormData) {
 
 export async function deleteBudgetMod(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  const { u } = await projectAction(pid, "edit");
+  const { u } = await projectAction(pid, "admin");
   const m = await q1<{ transfer_id: number | null }>("SELECT transfer_id FROM budget_mods WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
   if (m) {
     if (m.transfer_id) await q("DELETE FROM budget_mods WHERE project_id = $1 AND transfer_id = $2", [pid, m.transfer_id]);
     else await q("DELETE FROM budget_mods WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
-    await logActivity(pid, "budget", null, u.uid, "removed budget modification", null);
+    await logActivity(pid, "budget", null, u.uid, "removed variation", null);
   }
   redirect(`${base(pid)}?tab=mods&saved=1`);
 }
@@ -110,7 +155,7 @@ export async function addCostEntry(fd: FormData) {
 
 export async function deleteCostEntry(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  const { u } = await projectAction(pid, "edit");
+  const { u } = await projectAction(pid, "admin");
   const e = await q1<{ description: string }>("SELECT description FROM cost_entries WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
   if (e) {
     await q("DELETE FROM cost_entries WHERE id = $1 AND project_id = $2", [id(fd, "id"), pid]);
@@ -187,7 +232,7 @@ export async function parseMoney(v: unknown): Promise<number | null> {
 
 export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Promise<BudgetReadState> {
   const pid = id(fd, "project_id")!;
-  await projectAction(pid, "edit");
+  await projectAction(pid, "admin");
   const { t } = await getT();
   const f = fd.get("file");
   if (typeof f !== "object" || f === null || !("arrayBuffer" in f) || f.size === 0) return { error: t("Choose a file first") };
@@ -239,7 +284,7 @@ export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Prom
 /** A budget sent by the Estimator that nobody wants (sent twice, wrong job): take it off the waiting list. */
 export async function discardBudgetInbox(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  await projectAction(pid, "edit");
+  await projectAction(pid, "admin");
   if (id(fd, "inbox")) await q("DELETE FROM budget_inbox WHERE id = $1 AND handled_at IS NULL", [id(fd, "inbox")]);
   redirect(`${base(pid)}/import`);
 }
@@ -247,7 +292,7 @@ export async function discardBudgetInbox(fd: FormData) {
 /** Step 2: lines with a code that exists get the new original amount; the others are added. */
 export async function importBudget(fd: FormData) {
   const pid = id(fd, "project_id")!;
-  const { u } = await projectAction(pid, "edit");
+  const { u } = await projectAction(pid, "admin");
   let rows: { code: string; description: string; amount: number }[] = [];
   try { rows = JSON.parse(String(fd.get("rows") ?? "[]")); } catch { rows = []; }
   const chosen = new Set(fd.getAll("pick").map(Number));

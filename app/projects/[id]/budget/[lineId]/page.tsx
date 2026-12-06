@@ -10,7 +10,7 @@ type Item = { id: number; code: string; description: string; unit: string; qty: 
 // What a budget line is made of: the estimate lines the Offsider Estimator's section total came from.
 export default async function BudgetBreakup({ params }: { params: Promise<{ id: string; lineId: string }> }) {
   const { id, lineId } = await params;
-  const { p } = await projectPage(id);
+  const { p, isAdmin: canEdit } = await projectPage(id);
   const { t, tag } = await getT();
   const line = await q1<{ id: number; code: string; description: string; original_amount: number }>("SELECT id, code, description, original_amount FROM budget_lines WHERE id = $1 AND project_id = $2", [Number(lineId), p.id]);
   if (!line) notFound();
@@ -26,10 +26,11 @@ export default async function BudgetBreakup({ params }: { params: Promise<{ id: 
         <Link href={`/projects/${p.id}/budget`} className="muted">‹ {t("Budget")}</Link>
         <h1>{line.code} {line.description}</h1>
         <span className="muted">{t("What this budget line is made of")}</span>
+        {canEdit && <Link className="btn ghost sm" style={{ marginLeft: "auto" }} href={`/projects/${p.id}/budget?edit=${line.id}`}>{t("Edit budget line")}</Link>}
       </div>
       <div className="main">
         {items.length === 0 ? (
-          <div className="empty">{t("No breakup for this line. It was added by hand or imported from a spreadsheet; budgets sent by the Offsider Estimator bring their breakup.")}</div>
+          <div className="empty">{t("No individual lines for this budget line yet. It was added by hand or imported without them. Send the budget again from the Offsider Estimator (or import its Excel file) and choose Use this budget: the lines are added to this one, and its original budget is updated.")}</div>
         ) : (
           <>
             <table className="t">

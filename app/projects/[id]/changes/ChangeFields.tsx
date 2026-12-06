@@ -11,7 +11,8 @@ export type ChangeValues = {
 export async function ChangeFields({ v = {}, trades, rfis, hideRom, projectId }: { v?: ChangeValues; projectId?: number; trades: TradeOpt[]; rfis: { id: number; number: number; subject: string }[]; hideRom?: boolean }) {
   const { t } = await getT();
   // the budget line a change counts against
-  const lines = projectId ? await q<{ id: number; code: string; description: string }>("SELECT id, code, description FROM budget_lines WHERE project_id = $1 ORDER BY code", [projectId]) : [];
+  const lines = projectId ? await q<{ id: number; code: string; description: string }>("SELECT id, code, description FROM budget_lines WHERE project_id = $1", [projectId]) : [];
+  lines.sort((x, y) => x.code.localeCompare(y.code, undefined, { numeric: true, sensitivity: "base" })); // number order, not text order
   return (
     <div className="fields">
       <label className="f wide"><span>{t("Title")}</span><input name="title" required defaultValue={v.title} placeholder={t("Upgrade kitchen island to quartz")} autoFocus={!v.title} /></label>
