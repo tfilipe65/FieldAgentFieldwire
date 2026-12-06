@@ -27,7 +27,7 @@ export function BudgetImport({ projectId, initial }: { projectId: number; initia
           <input type="hidden" name="project_id" value={projectId} />
           <input type="hidden" name="filename" value={shown?.filename ?? ""} />
           <input type="hidden" name="rows" value={JSON.stringify(rows)} />
-          {!state?.rows && initial && <input type="hidden" name="inbox" value={initial.inbox} />}
+          {(state?.rows ? state.inbox : initial?.inbox) && <input type="hidden" name="inbox" value={state?.rows ? state.inbox : initial?.inbox} />}
           <h2>{t("2. Check the lines")}</h2>
           <div className="muted small">{t("{file}: {n} lines, {total} in all.", { file: shown?.filename ?? "", n: rows.length, total: money(total) })}</div>
           <div style={{ maxHeight: 420, overflow: "auto" }}>

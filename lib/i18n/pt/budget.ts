@@ -102,6 +102,8 @@ export const PT_BUDGET: Record<string, string> = {
   "The Offsider Estimator has sent a budget.": "O Offsider Estimator enviou um orçamento.",
   "The Offsider Estimator has sent {n} budgets.": "O Offsider Estimator enviou {n} orçamentos.",
   "Choose the project and import it": "Escolha o projeto e importe-o",
+  "{n} breakup items": "{n} artigos de detalhe",
+  "Delete this budget from the waiting list? Nothing in the project is changed.": "Apagar este orçamento da lista de espera? Nada no projeto é alterado.",
   // the breakup behind a budget line
   "Breakup: 1 item": "Detalhe: 1 artigo",
   "Breakup: {n} items": "Detalhe: {n} artigos",

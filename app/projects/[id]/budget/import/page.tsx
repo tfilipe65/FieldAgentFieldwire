@@ -4,7 +4,9 @@ import { getT } from "@/lib/i18n/server";
 import { BudgetImport } from "./BudgetImport";
 import { q } from "@/lib/db";
 import { dt } from "@/lib/fmt";
-import { sv, type SP } from "@/app/ui/bits";
+import { Hidden, sv, type SP } from "@/app/ui/bits";
+import { ConfirmButton } from "@/app/ui/Confirm";
+import { discardBudgetInbox } from "@/app/actions/budget";
 
 type Wait = { id: number; job_no: string | null; job_name: string | null; rows: { code: string; description: string; amount: number; items?: unknown[] }[]; received_at: string };
 
@@ -14,6 +16,7 @@ export default async function ImportBudget({ params, searchParams }: { params: P
   const { p, canEdit } = await projectPage(id);
   const { t } = await getT();
   const waiting = canEdit ? await q<Wait>("SELECT id, job_no, job_name, rows, received_at FROM budget_inbox WHERE handled_at IS NULL ORDER BY received_at DESC LIMIT 10") : [];
+  const itemsIn = (w: Wait) => w.rows.reduce((n, r) => n + (r.items?.filter((i) => !(i as { group?: boolean }).group).length ?? 0), 0);
   const pick = waiting.find((w) => String(w.id) === sv(sp, "inbox"));
   const have = new Set((await q<{ code: string }>("SELECT lower(code) AS code FROM budget_lines WHERE project_id = $1", [p.id])).map((r) => r.code));
   const initial = pick ? { inbox: pick.id, filename: `Offsider: ${[pick.job_no, pick.job_name].filter(Boolean).join(" ")}`, rows: pick.rows.map((r) => ({ code: r.code, description: r.description, amount: r.amount, exists: have.has(r.code.toLowerCase()) })) } : undefined;
@@ -32,8 +35,11 @@ export default async function ImportBudget({ params, searchParams }: { params: P
                   <h2>{t("Sent by the Offsider Estimator")}</h2>
                   {waiting.map((w) => (
                     <div key={w.id} className="spread">
-                      <span><b>{[w.job_no, w.job_name].filter(Boolean).join(" ") || t("Estimate")}</b> <span className="muted small">· {t("{n} lines", { n: w.rows.length })} · {dt(w.received_at)}</span></span>
-                      <Link className={`btn sm${pick?.id === w.id ? "" : " ghost"}`} href={`/projects/${p.id}/budget/import?inbox=${w.id}`}>{t("Use this budget")}</Link>
+                      <span><b>{[w.job_no, w.job_name].filter(Boolean).join(" ") || t("Estimate")}</b> <span className="muted small">· {t("{n} lines", { n: w.rows.length })}{itemsIn(w) > 0 && <> · {t("{n} breakup items", { n: itemsIn(w) })}</>} · {dt(w.received_at)}</span></span>
+                      <span className="row">
+                        <Link className={`btn sm${pick?.id === w.id ? "" : " ghost"}`} href={`/projects/${p.id}/budget/import?inbox=${w.id}`}>{t("Use this budget")}</Link>
+                        <form action={discardBudgetInbox}><Hidden values={{ project_id: p.id, inbox: w.id }} /><ConfirmButton className="link muted small" message={t("Delete this budget from the waiting list? Nothing in the project is changed.")}>{t("Delete")}</ConfirmButton></form>
+                      </span>
                     </div>
                   ))}
                 </div>

@@ -120,7 +120,50 @@ export async function deleteCostEntry(fd: FormData) {
 }
 
 // ---------- import of the original budget from a spreadsheet ----------
-export type BudgetReadState = { error?: string; filename?: string; rows?: { code: string; description: string; amount: number; exists: boolean }[] } | undefined;
+export type BudgetReadState = { error?: string; filename?: string; inbox?: number; rows?: { code: string; description: string; amount: number; exists: boolean }[] } | undefined;
+
+type BreakupItem = { code: string; description: string; unit: string; qty: number | null; rate: number | null; amount: number; group: boolean; level: number };
+
+/**
+ * The Estimator's Excel file has a second sheet, "Breakup" (Cost code, Item, Description, Unit, Quantity, Rate, Amount):
+ * the estimate lines behind each budget line. A sub-item is indented in the Description; a line followed by sub-items is a heading.
+ */
+function readBreakup(tables: (string | number | null)[][][]): Map<string, BreakupItem[]> {
+  const out = new Map<string, BreakupItem[]>();
+  for (const tbl of tables) {
+    const col: Record<string, number> = {};
+    let hdr = -1;
+    for (let i = 0; i < Math.min(tbl.length, 10) && hdr < 0; i++) {
+      const found: Record<string, number> = {};
+      (tbl[i] ?? []).forEach((cell, j) => {
+        const h = norm(cell);
+        if (["cost code", "budget code", "code"].includes(h) && !("code" in found)) found.code = j;
+        else if (["item", "artigo"].includes(h)) found.item = j;
+        else if (["description", "descricao"].includes(h)) found.description = j;
+        else if (["unit", "unidade"].includes(h)) found.unit = j;
+        else if (["quantity", "qty", "quantidade"].includes(h)) found.qty = j;
+        else if (["rate", "preco unitario"].includes(h)) found.rate = j;
+        else if (["amount", "valor"].includes(h)) found.amount = j;
+      });
+      if ("code" in found && "item" in found && "qty" in found && "amount" in found) { hdr = i; Object.assign(col, found); }
+    }
+    if (hdr < 0) continue;
+    for (const r of tbl.slice(hdr + 1)) {
+      if (!r) continue;
+      const code = String(r[col.code] ?? "").trim().slice(0, 40);
+      const amount = typeof r[col.amount] === "number" ? Number(r[col.amount]) : null;
+      if (!code || amount === null) continue;
+      const raw = String(r[col.description] ?? "");
+      const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : null);
+      const list = out.get(code.toLowerCase()) ?? [];
+      list.push({ code: String(r[col.item] ?? "").trim().slice(0, 40), description: raw.trim().slice(0, 300), unit: String(r[col.unit] ?? "").trim().slice(0, 20), qty: num(r[col.qty]), rate: num(r[col.rate]), amount: Math.round(amount * 100) / 100, group: false, level: /^\s/.test(raw) ? 1 : 0 });
+      out.set(code.toLowerCase(), list);
+    }
+    for (const list of out.values()) list.forEach((it, i) => { if (it.level === 0 && list[i + 1]?.level === 1) it.group = true; });
+    break;
+  }
+  return out;
+}
 
 const norm = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const HEAD: Record<string, string[]> = {
@@ -151,7 +194,8 @@ export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Prom
   try {
     // the first sheet (a workbook can have a cover and several sheets) with a heading row that has an amount column and a code or description
     let table: (string | number | null)[][] = [], hdr = -1, col: Record<string, number> = {};
-    for (const tbl of readTables((f as File).name, Buffer.from(await (f as File).arrayBuffer()))) {
+    const tables = readTables((f as File).name, Buffer.from(await (f as File).arrayBuffer()));
+    for (const tbl of tables) {
       for (let i = 0; i < Math.min(tbl.length, 30) && hdr < 0; i++) {
         const found: Record<string, number> = {};
         (tbl[i] ?? []).forEach((cell, j) => {
@@ -177,11 +221,27 @@ export async function readBudgetFile(_prev: BudgetReadState, fd: FormData): Prom
       rows.push({ code: code.slice(0, 40), description: (description || code).slice(0, 200), amount: Math.round(amount * 100) / 100, exists: have.has(code.toLowerCase()) });
     }
     if (rows.length === 0) return { error: t("No budget lines were found in the file.") };
-    return { filename: (f as File).name, rows: rows.slice(0, 1500) };
+    const kept = rows.slice(0, 1500);
+    // a breakup sheet in the same workbook: kept on the server (not sent through the page) until the import
+    const breakup = readBreakup(tables);
+    let inbox: number | undefined;
+    if (kept.some((r) => breakup.has(r.code.toLowerCase()))) {
+      const withItems = kept.map((r) => ({ code: r.code, description: r.description, amount: r.amount, items: breakup.get(r.code.toLowerCase()) ?? [] }));
+      inbox = (await q1<{ id: number }>("INSERT INTO budget_inbox (source, job_name, rows, handled_at) VALUES ('file', $1, $2::jsonb, now()) RETURNING id", [(f as File).name.slice(0, 200), JSON.stringify(withItems)]))?.id;
+    }
+    return { filename: (f as File).name, rows: kept, inbox };
   } catch (e) {
     const code = e instanceof ProgrammeError ? e.message : "unreadable";
     return { error: code === "type" ? t("This file type is not supported. Save it as Excel (.xlsx) or CSV.") : code === "size" ? t("The file is too big (12 MB at most).") : t("The file could not be read.") };
   }
+}
+
+/** A budget sent by the Estimator that nobody wants (sent twice, wrong job): take it off the waiting list. */
+export async function discardBudgetInbox(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  await projectAction(pid, "edit");
+  if (id(fd, "inbox")) await q("DELETE FROM budget_inbox WHERE id = $1 AND handled_at IS NULL", [id(fd, "inbox")]);
+  redirect(`${base(pid)}/import`);
 }
 
 /** Step 2: lines with a code that exists get the new original amount; the others are added. */
