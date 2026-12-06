@@ -5,6 +5,7 @@ import { dmy, today } from "@/lib/fmt";
 import { MEETING_SERIES, MEETING_STATUSES, optOf } from "@/lib/controls";
 import { createMeeting } from "@/app/actions/meetings";
 import { getT } from "@/lib/i18n/server";
+import { ITEM_STATUSES } from "@/lib/controls";
 import { Badge, OptBadge, Flash, Hidden, href, sv, type SP } from "@/app/ui/bits";
 
 type Row = { id: number; number: number; series_no: number | null; title: string; series: string | null; meeting_date: string; start_time: string | null; location: string | null; status: string; attendees: number; present: number; open_actions: number };
@@ -28,6 +29,19 @@ export async function MeetingList({ pid, canEdit, sp }: { pid: number | null; ca
   const used = (await q<{ series: string }>("SELECT DISTINCT series FROM meetings WHERE project_id IS NOT DISTINCT FROM $1::int AND series IS NOT NULL ORDER BY series", [pid])).map((r) => r.series);
   const seriesList = [...new Set([...MEETING_SERIES, ...used])];
   const base = meetingBase(pid);
+  // company meetings: pick a project to see what every meeting, past and present, said about it
+  const projectList = pid ? [] : await q<{ id: number; name: string }>("SELECT id, name FROM projects ORDER BY archived, lower(name)");
+  const sel = pid ? 0 : Number(sv(sp, "project")) || 0;
+  const selName = projectList.find((x) => x.id === sel)?.name;
+  type H = { id: number; series_no: number | null; title: string; series: string | null; meeting_date: string; status: string; notes: string | null };
+  const hist = sel ? await q<H>(
+    `SELECT m.id, m.series_no, m.title, m.series, m.meeting_date, m.status, n.notes FROM meetings m
+       LEFT JOIN meeting_project_notes n ON n.meeting_id = m.id AND n.project_id = $1
+      WHERE m.project_id IS NULL AND (n.project_id IS NOT NULL OR EXISTS (SELECT 1 FROM meeting_items i WHERE i.meeting_id = m.id AND i.project_id = $1))
+      ORDER BY m.meeting_date DESC, m.number DESC`, [sel]) : [];
+  const histItems = sel ? await q<{ meeting_id: number; ref_no: number | null; topic: string; status: string; notes: string | null; due_date: string | null }>(
+    `SELECT i.meeting_id, i.ref_no, i.topic, i.status, i.notes, i.due_date FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id
+      WHERE m.project_id IS NULL AND i.project_id = $1 ORDER BY i.ref_no, i.id`, [sel]) : [];
   const openTotal = rows.reduce((a, r) => a + r.open_actions, 0);
 
   return (
@@ -41,13 +55,39 @@ export async function MeetingList({ pid, canEdit, sp }: { pid: number | null; ca
       </div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
-        {used.length > 0 && (
+        {!pid && (
+          <form method="get" className="row noprint" style={{ marginBottom: 12 }}>
+            <select name="project" defaultValue={sel || ""}><option value="">{t("All projects")}</option>{projectList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            <button className="ghost sm">{t("Show")}</button>
+            {sel > 0 && <Link className="btn ghost sm" href={base}>{t("All meetings")}</Link>}
+          </form>
+        )}
+        {sel > 0 && (
+          <div className="stack" style={{ marginBottom: 16 }}>
+            <h2 style={{ margin: 0 }}>{selName} <span className="muted small">{t("minutes of every meeting")}</span></h2>
+            {hist.length === 0 && <div className="empty">{t("This project has not been on a meeting yet.")}</div>}
+            {hist.map((h) => (
+              <div key={h.id} className="card">
+                <div className="spread"><Link href={`${base}/${h.id}#p${sel}`}><b>{h.series ? t(h.series) : h.title} #{h.series_no}</b></Link><span className="row"><span className="muted small">{dmy(h.meeting_date)}</span><OptBadge list={MEETING_STATUSES} k={h.status} /></span></div>
+                {h.notes && <div style={{ whiteSpace: "pre-wrap", marginTop: 6 }}>{h.notes}</div>}
+                {histItems.filter((i) => i.meeting_id === h.id).map((i) => (
+                  <div key={i.ref_no ?? i.topic} className="row" style={{ marginTop: 6, flexWrap: "nowrap", alignItems: "flex-start" }}>
+                    <span className="muted small" style={{ minWidth: 34 }}>#{i.ref_no}</span>
+                    <div className="grow">{i.topic}{i.notes && <div className="muted small" style={{ whiteSpace: "pre-wrap" }}>{i.notes}</div>}</div>
+                    <OptBadge list={ITEM_STATUSES} k={i.status} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {used.length > 0 && !sel && (
           <div className="pillnav" style={{ marginBottom: 12 }}>
             <Link href={href(base, sp, { series: null })} className={series ? "" : "on"}>{t("All types")}</Link>
             {used.map((s) => <Link key={s} href={href(base, sp, { series: s })} className={series === s ? "on" : ""}>{t(s)}</Link>)}
           </div>
         )}
-        {rows.length === 0 ? <div className="empty">{t("No meetings here.")} {canEdit && t("Schedule one, set an agenda, take minutes and track the actions.")}</div> : (
+        {sel > 0 ? null : rows.length === 0 ? <div className="empty">{t("No meetings here.")} {canEdit && t("Schedule one, set an agenda, take minutes and track the actions.")}</div> : (
           <table className="t">
             <thead><tr><th>#</th><th>{t("Meeting")}</th><th>{t("Type")}</th><th>{t("Date")}</th><th>{t("Time")}</th><th>{t("Location")}</th><th>{t("Status")}</th><th className="n">{t("Attended")}</th><th className="n">{t("Open items")}</th></tr></thead>
             <tbody>

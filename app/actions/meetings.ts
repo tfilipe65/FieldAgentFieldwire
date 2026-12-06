@@ -7,8 +7,9 @@ import { s, id } from "@/lib/form";
 import { logActivity } from "@/lib/records";
 import { MEETING_STATUSES } from "@/lib/controls";
 import { iso } from "@/lib/fmt";
-import { getT } from "@/lib/i18n/server";
-import { loadOpenItems } from "@/lib/minutes";
+import { getLang, getT } from "@/lib/i18n/server";
+import { loadOpenItems, PROJECT_OF } from "@/lib/minutes";
+import { setupProject } from "@/lib/seed";
 import { meetingBase, meetingScope, meetingUrl, ownsMeeting } from "@/lib/meetings";
 
 // The number of a meeting inside its series (Production meeting no. 3): the next free one for that series.
@@ -117,4 +118,54 @@ export async function nextMeeting(fd: FormData) {
   });
   if (pid) await logActivity(pid, "meeting", nid, u.uid, "scheduled meeting", m.title);
   redirect(here(pid, nid));
+}
+
+/**
+ * Moves the meetings of this meeting's type (all of them, so the numbers and open items stay together) out of the project
+ * and into the company's own meetings. With "items are projects", every item that is named after a project becomes that project
+ * on the meeting's agenda (a project that does not exist yet is created, by the account owner) and the item's notes become its minutes.
+ */
+export async function moveToCompany(fd: FormData) {
+  const { t } = await getT();
+  const mid = id(fd, "id")!;
+  const { pid, u } = await meetingScope(fd);
+  if (!pid) fail(here(null, mid), t("This meeting already is a company meeting"));
+  await ownsMeeting(pid, mid);
+  const asProjects = !!fd.get("items_are_projects");
+  if (asProjects && u.role !== "ADMIN") fail(here(pid, mid), t("Only the account owner can create projects"));
+  const series = (await q1<{ series: string | null }>("SELECT series FROM meetings WHERE id = $1", [mid]))!.series;
+  const created: number[] = [];
+  await tx(async (c) => {
+    const ms = (await c.query<{ id: number }>(
+      "SELECT id FROM meetings WHERE project_id = $1 AND series IS NOT DISTINCT FROM $2::text ORDER BY meeting_date, number", [pid, series])).rows.map((r) => r.id);
+    // item numbers continue after the company's own items of this type
+    const off = (await c.query<{ n: number }>(
+      "SELECT COALESCE(MAX(i.ref_no), 0) AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id WHERE m.project_id IS NULL AND m.series IS NOT DISTINCT FROM $1::text", [series])).rows[0].n;
+    if (off) await c.query("UPDATE meeting_items SET ref_no = ref_no + $2 WHERE meeting_id = ANY($1)", [ms, off]);
+    if (asProjects) {
+      const known = new Map<string, number>();
+      for (const it of (await c.query<{ id: number; meeting_id: number; topic: string; notes: string | null }>(
+        "SELECT id, meeting_id, topic, notes FROM meeting_items WHERE meeting_id = ANY($1) ORDER BY id", [ms])).rows) {
+        const key = it.topic.trim().toLowerCase();
+        let project = known.get(key) ?? (await c.query<{ id: number }>("SELECT id FROM projects WHERE lower(name) = $1 OR lower(code) = $1 ORDER BY archived, id LIMIT 1", [key])).rows[0]?.id;
+        if (!project) {
+          project = (await c.query<{ id: number }>("INSERT INTO projects (name) VALUES ($1) RETURNING id", [it.topic.trim()])).rows[0].id;
+          await c.query("INSERT INTO project_members (project_id, user_id, role) VALUES ($1,$2,'admin') ON CONFLICT DO NOTHING", [project, u.uid]);
+          created.push(project);
+        }
+        known.set(key, project);
+        await c.query("INSERT INTO meeting_project_notes (meeting_id, project_id, notes) VALUES ($1,$2,$3) ON CONFLICT (meeting_id, project_id) DO UPDATE SET notes = COALESCE(meeting_project_notes.notes, EXCLUDED.notes)", [it.meeting_id, project, it.notes]);
+        await c.query("DELETE FROM meeting_items WHERE id = $1", [it.id]);
+      }
+    }
+    for (const m of ms) {
+      const num = await nextNo(c, null);
+      await c.query(`UPDATE meetings SET project_id = NULL, number = $2, series_no = ${SERIES_NO("$3")}, updated_at = now() WHERE id = $4`, [null, num, series, m]);
+    }
+    await c.query(`UPDATE meeting_items SET project_id = ${PROJECT_OF("area")} WHERE meeting_id = ANY($1)`, [ms]);
+  });
+  // the standard set-up of a new project runs on its own connection, so only after the transaction is done
+  const lang = await getLang();
+  for (const p of created) await setupProject(p, lang);
+  redirect(here(null, mid));
 }

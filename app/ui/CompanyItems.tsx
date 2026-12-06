@@ -22,7 +22,7 @@ export async function CompanyItems({ projectId }: { projectId: number }) {
   return (
     <div className="main" style={{ paddingTop: 0 }}>
       <div className="card">
-        <h2>{t("Open items from the company meetings")} <span className="muted small">{rows.length}</span></h2>
+        <div className="spread"><h2>{t("Open items from the company meetings")} <span className="muted small">{rows.length}</span></h2><Link className="btn ghost sm" href={`/meetings?project=${projectId}`}>{t("Minutes of every meeting")}</Link></div>
         <div className="stack" style={{ gap: 6 }}>
           {rows.map((r) => (
             <div key={`${r.meeting_id}-${r.ref_no}`} className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>

@@ -4,8 +4,8 @@ import { meetingBase, peopleFor } from "@/lib/meetings";
 import { q, q1 } from "@/lib/db";
 import { dmy, today } from "@/lib/fmt";
 import { ITEM_STATUSES, MEETING_SERIES, MEETING_STATUSES } from "@/lib/controls";
-import { addAttendee, deleteMeeting, nextMeeting, removeAttendee, saveAttendance, saveMeeting } from "@/app/actions/meetings";
-import { addMinuteItem, addMinuteItemsFromText, deleteMinuteItem, loadOpenMinuteItems, saveMinuteItem } from "@/app/actions/minutes";
+import { addAttendee, deleteMeeting, moveToCompany, nextMeeting, removeAttendee, saveAttendance, saveMeeting } from "@/app/actions/meetings";
+import { addMeetingProject, addMinuteItem, addMinuteItemsFromText, deleteMinuteItem, loadOpenMinuteItems, removeMeetingProject, saveMinuteItem, saveProjectMinutes } from "@/app/actions/minutes";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { ItemStatus } from "@/app/ui/ItemStatus";
 import { PrintButton } from "@/app/ui/PrintButton";
@@ -14,8 +14,9 @@ import { Avatar, OptBadge, Flash, Hidden, type SP } from "@/app/ui/bits";
 
 type Meeting = { id: number; number: number; series_no: number | null; title: string; series: string | null; meeting_date: string; start_time: string | null; end_time: string | null; location: string | null; status: string; notes: string | null; creator: string | null };
 type Att = { id: number; user_id: number | null; name: string; company: string | null; present: boolean };
+type Agenda = { project_id: number; name: string; notes: string | null; prev_notes: string | null };
 type Item = {
-  id: number; ref_no: number | null; topic: string; area: string | null; notes: string | null; status: string; assignee_id: number | null; assignee: string | null;
+  project_id: number | null; id: number; ref_no: number | null; topic: string; area: string | null; notes: string | null; status: string; assignee_id: number | null; assignee: string | null;
   due_date: string | null; closed_on: string | null; from_no: number | null; prev_notes: string | null; raised_on: string | null; times: number;
 };
 
@@ -25,10 +26,10 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
   const mid = Number(meetingId);
   const m = Number.isInteger(mid) ? await q1<Meeting>("SELECT m.*, u.name AS creator FROM meetings m LEFT JOIN users u ON u.id = m.created_by WHERE m.id = $1 AND m.project_id IS NOT DISTINCT FROM $2::int", [mid, pid]) : null;
   if (!m) notFound();
-  const [atts, items, people, areas] = await Promise.all([
+  const [atts, items, people, areas, agenda, projects] = await Promise.all([
     q<Att>("SELECT id, user_id, name, company, present FROM meeting_attendees WHERE meeting_id = $1 ORDER BY name", [m.id]),
     q<Item>(
-      `SELECT i.id, i.ref_no, i.topic, i.area, i.notes, i.status, i.assignee_id, u.name AS assignee, i.due_date, i.closed_on,
+      `SELECT i.project_id, i.id, i.ref_no, i.topic, i.area, i.notes, i.status, i.assignee_id, u.name AS assignee, i.due_date, i.closed_on,
          (SELECT x.series_no FROM meetings x WHERE x.id = i.carried_from) AS from_no,
          (SELECT pi.notes FROM meeting_items pi WHERE pi.meeting_id = i.carried_from AND pi.item_key = i.item_key) AS prev_notes,
          (SELECT min(x.meeting_date) FROM meeting_items r JOIN meetings x ON x.id = r.meeting_id WHERE r.item_key = i.item_key) AS raised_on,
@@ -41,7 +42,15 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
       `SELECT area FROM (
          SELECT i.area FROM meeting_items i JOIN meetings x ON x.id = i.meeting_id
           WHERE x.project_id IS NOT DISTINCT FROM $1::int AND x.series IS NOT DISTINCT FROM $2::text AND i.area IS NOT NULL
-         UNION SELECT name FROM projects WHERE $1::int IS NULL AND NOT archived) a ORDER BY lower(area)`, [pid, m.series])]);
+         UNION SELECT name FROM projects WHERE $1::int IS NULL AND NOT archived) a ORDER BY lower(area)`, [pid, m.series]),
+    // company meetings: the projects on the agenda, with their minutes and the minutes of the meeting before
+    pid ? Promise.resolve([] as Agenda[]) : q<Agenda>(
+      `SELECT n.project_id, p.name, n.notes,
+         (SELECT o.notes FROM meeting_project_notes o JOIN meetings om ON om.id = o.meeting_id
+           WHERE o.project_id = n.project_id AND om.project_id IS NULL AND om.series IS NOT DISTINCT FROM $2::text AND om.id <> $1 AND (om.meeting_date, om.number) < ($3::date, $4::int) AND o.notes IS NOT NULL
+           ORDER BY om.meeting_date DESC, om.number DESC LIMIT 1) AS prev_notes
+         FROM meeting_project_notes n JOIN projects p ON p.id = n.project_id WHERE n.meeting_id = $1 ORDER BY lower(p.name)`, [m.id, m.series, m.meeting_date, m.number]),
+    pid ? Promise.resolve([] as { id: number; name: string }[]) : q<{ id: number; name: string }>("SELECT id, name FROM projects WHERE NOT archived ORDER BY lower(name)")]);
   const base = meetingBase(pid);
   const t0 = today();
   const invitable = people.filter((x) => !atts.some((a) => a.user_id === x.id));
@@ -54,6 +63,55 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
   const assignee = (cur?: number | null) => (
     <select name="assignee_id" defaultValue={cur ?? ""}><option value="">{t("Unassigned")}</option>{people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
   );
+
+  const projectSelect = (cur?: number | null, required = false) => (
+    <select name="item_project" defaultValue={cur ?? ""} required={required}><option value="" disabled={required}>{t("Project")}</option>{projects.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+  );
+  const renderItem = (i: Item) => {
+    const closed = i.status === "closed";
+    return (
+      <div key={i.id} className={`item${closed ? " done" : ""}`}>
+        <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
+          <span className="muted small" style={{ minWidth: 34, paddingTop: 2 }}>#{i.ref_no}</span>
+          <div className="grow">
+            <div className="topic">{i.topic}</div>
+            <div className="muted small">
+              {i.assignee ? <span className="ball"><Avatar name={i.assignee} />{i.assignee}</span> : t("Unassigned")}
+              {i.due_date && <> · {t("due")} <span className={!closed && i.due_date < t0 ? "overdue" : ""}>{dmy(i.due_date)}</span></>}
+              {i.times > 1 && i.raised_on && <> · {t("raised {date}, in {n} meetings", { date: dmy(i.raised_on), n: i.times })}</>}
+              {closed && i.closed_on && <> · {t("closed {date}", { date: dmy(i.closed_on) })}</>}
+            </div>
+            {i.prev_notes && <div className="muted small" style={{ marginTop: 3 }}>{t("Last meeting:")} {i.prev_notes}</div>}
+            {i.notes && <div style={{ whiteSpace: "pre-wrap", marginTop: 3 }}>{i.notes}</div>}
+          </div>
+          {canEdit ? <ItemStatus projectId={pid} meetingId={m.id} itemId={i.id} value={i.status} /> : <OptBadge list={ITEM_STATUSES} k={i.status} />}
+        </div>
+        {canEdit && (
+          <details className="edit" style={{ marginLeft: 44 }}>
+            <summary>{t("Edit / update")}</summary>
+            <form action={saveMinuteItem} className="stack">
+              <Hidden values={{ project_id: pid, id: m.id, item: i.id }} />
+              <input name="topic" defaultValue={i.topic} required />
+              <div className="row">
+                {pid ? <input name="area" list="areas" defaultValue={i.area ?? ""} placeholder={t("Site / lot")} style={{ width: 170 }} /> : projectSelect(i.project_id)}
+                {assignee(i.assignee_id)}<input type="date" name="due_date" defaultValue={i.due_date ?? ""} />
+                <select name="status" defaultValue={i.status}>{ITEM_STATUSES.map((o) => <option key={o.key} value={o.key}>{t(o.label)}</option>)}</select>
+              </div>
+              <textarea name="notes" rows={2} defaultValue={i.notes ?? ""} placeholder={t("Update from this meeting")} />
+              <div className="row"><button className="sm">{t("Save")}</button></div>
+            </form>
+            <form action={deleteMinuteItem} style={{ marginTop: 6 }}><Hidden values={{ project_id: pid, id: m.id, item: i.id }} /><button className="link muted small">{t("remove item")}</button></form>
+          </details>
+        )}
+      </div>
+    );
+  };
+  // company meeting: one section per project on the agenda, items without a project last
+  const loose = items.filter((i) => !i.project_id || !agenda.some((a) => a.project_id === i.project_id));
+  const sections = pid ? [] : [
+    ...agenda.map((a) => ({ ...a, items: items.filter((i) => i.project_id === a.project_id) })),
+    ...(loose.length ? [{ project_id: 0, name: "", notes: null as string | null, prev_notes: null as string | null, items: loose }] : []),
+  ];
 
   return (
     <>
@@ -81,53 +139,61 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                     <button className="ghost sm" title={t("Adds the items of earlier meetings of this type that are not closed and are not here yet")}>{t("Load open items from earlier meetings")}</button></form>
                 )}
               </div>
-              <div className="muted small" style={{ marginBottom: 10 }}>{t("Items that are not closed come back in the next meeting of this type, with the same number, until somebody closes them.")}</div>
-              {items.length === 0 && <div className="muted">{t("No items yet.")}</div>}
-              {[...groups].map(([area, list]) => (
-                <div key={area || "-"} className="mgroup">
-                  {(groups.size > 1 || area) && <div className="mgroup-head">{area || t("General")}</div>}
-                  {list.map((i) => {
-                    const closed = i.status === "closed";
-                    return (
-                      <div key={i.id} className={`item${closed ? " done" : ""}`}>
-                        <div className="row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>
-                          <span className="muted small" style={{ minWidth: 34, paddingTop: 2 }}>#{i.ref_no}</span>
-                          <div className="grow">
-                            <div className="topic">{i.topic}</div>
-                            <div className="muted small">
-                              {i.assignee ? <span className="ball"><Avatar name={i.assignee} />{i.assignee}</span> : t("Unassigned")}
-                              {i.due_date && <> · {t("due")} <span className={!closed && i.due_date < t0 ? "overdue" : ""}>{dmy(i.due_date)}</span></>}
-                              {i.times > 1 && i.raised_on && <> · {t("raised {date}, in {n} meetings", { date: dmy(i.raised_on), n: i.times })}</>}
-                              {closed && i.closed_on && <> · {t("closed {date}", { date: dmy(i.closed_on) })}</>}
-                            </div>
-                            {i.prev_notes && <div className="muted small" style={{ marginTop: 3 }}>{t("Last meeting:")} {i.prev_notes}</div>}
-                            {i.notes && <div style={{ whiteSpace: "pre-wrap", marginTop: 3 }}>{i.notes}</div>}
-                          </div>
-                          {canEdit ? <ItemStatus projectId={pid} meetingId={m.id} itemId={i.id} value={i.status} /> : <OptBadge list={ITEM_STATUSES} k={i.status} />}
-                        </div>
-                        {canEdit && (
-                          <details className="edit" style={{ marginLeft: 44 }}>
-                            <summary>{t("Edit / update")}</summary>
-                            <form action={saveMinuteItem} className="stack">
-                              <Hidden values={{ project_id: pid, id: m.id, item: i.id }} />
-                              <input name="topic" defaultValue={i.topic} required />
-                              <div className="row">
-                                <input name="area" list="areas" defaultValue={i.area ?? ""} placeholder={t("Site / lot")} style={{ width: 170 }} />
-                                {assignee(i.assignee_id)}<input type="date" name="due_date" defaultValue={i.due_date ?? ""} />
-                                <select name="status" defaultValue={i.status}>{ITEM_STATUSES.map((o) => <option key={o.key} value={o.key}>{t(o.label)}</option>)}</select>
-                              </div>
-                              <textarea name="notes" rows={2} defaultValue={i.notes ?? ""} placeholder={t("Update from this meeting")} />
-                              <div className="row"><button className="sm">{t("Save")}</button></div>
-                            </form>
-                            <form action={deleteMinuteItem} style={{ marginTop: 6 }}><Hidden values={{ project_id: pid, id: m.id, item: i.id }} /><button className="link muted small">{t("remove item")}</button></form>
-                          </details>
+              <div className="muted small" style={{ marginBottom: 10 }}>{pid ? t("Items that are not closed come back in the next meeting of this type, with the same number, until somebody closes them.") : t("The projects stay on the meeting every week. Actions that are not closed come back in the next meeting, with the same number, until somebody closes them.")}</div>
+              {pid ? (
+                <>
+                  {items.length === 0 && <div className="muted">{t("No items yet.")}</div>}
+                  {[...groups].map(([area, list]) => (
+                    <div key={area || "-"} className="mgroup">
+                      {(groups.size > 1 || area) && <div className="mgroup-head">{area || t("General")}</div>}
+                      {list.map(renderItem)}
+                    </div>
+                  ))}
+                </>
+              ) : (
+                <>
+                  {sections.length === 0 && <div className="muted">{t("No projects on this meeting yet. Add the first one below.")}</div>}
+                  {sections.map((s) => (
+                    <div key={s.project_id} id={`p${s.project_id}`} className="mgroup">
+                      <div className="mgroup-head spread">
+                        {s.project_id ? <Link href={`/projects/${s.project_id}`}>{s.name}</Link> : t("General")}
+                        {canEdit && s.project_id > 0 && (
+                          <form action={removeMeetingProject}><Hidden values={{ id: m.id, item_project: s.project_id }} />
+                            <ConfirmButton className="link muted small" message={t("Take this project off the meeting? Its items and minutes here are deleted.")}>{t("remove project")}</ConfirmButton></form>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              ))}
-              {canEdit && (
+                      {s.project_id > 0 && (
+                        <div style={{ margin: "6px 0 10px" }}>
+                          {s.prev_notes && <div className="muted small" style={{ marginBottom: 4, whiteSpace: "pre-wrap" }}>{t("Last meeting:")} {s.prev_notes}</div>}
+                          {canEdit ? (
+                            <form action={saveProjectMinutes} className="stack" style={{ gap: 6 }}><Hidden values={{ id: m.id, item_project: s.project_id }} />
+                              <textarea name="notes" rows={3} defaultValue={s.notes ?? ""} placeholder={t("Minutes for this project")} />
+                              <div><button className="ghost sm">{t("Save minutes")}</button></div>
+                            </form>
+                          ) : s.notes ? <div style={{ whiteSpace: "pre-wrap" }}>{s.notes}</div> : null}
+                        </div>
+                      )}
+                      {s.items.map(renderItem)}
+                      {canEdit && s.project_id > 0 && (
+                        <form action={addMinuteItem} className="row" style={{ marginTop: 8 }}>
+                          <Hidden values={{ id: m.id, item_project: s.project_id }} />
+                          <input name="topic" placeholder={t("Add an action")} required style={{ flex: 1, minWidth: 180 }} />
+                          {assignee()}<input type="date" name="due_date" /><button className="ghost">{t("Add")}</button>
+                        </form>
+                      )}
+                    </div>
+                  ))}
+                  {canEdit && (
+                    <form action={addMeetingProject} className="row" style={{ marginTop: 14, borderTop: "1px solid var(--line)", paddingTop: 12 }}>
+                      <Hidden values={{ id: m.id }} />
+                      {projectSelect()}
+                      <input name="new_project" placeholder={t("or a new project name")} style={{ width: 190 }} />
+                      <button className="ghost">{t("Add project to the meeting")}</button>
+                    </form>
+                  )}
+                </>
+              )}
+              {canEdit && pid && (
                 <>
                   <datalist id="areas">{areas.map((a) => <option key={a.area} value={a.area} />)}</datalist>
                   <form action={addMinuteItem} className="row" style={{ marginTop: 12 }}>
@@ -209,6 +275,16 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                 </div>
               )}
             </div>
+            {canEdit && pid && (
+              <details className="card edit">
+                <summary>{t("Move to company meetings")}</summary>
+                <form action={moveToCompany} className="stack" style={{ marginTop: 8 }}><Hidden values={{ project_id: pid, id: m.id }} />
+                  <div className="muted small">{t("Moves every meeting of this type out of the project and into the company's meetings, with their items.")}</div>
+                  <label className="row" style={{ gap: 6, alignItems: "flex-start" }}><input type="checkbox" name="items_are_projects" /> <span>{t("The items are projects: each item becomes a project on the meeting (a project that does not exist yet is created) and its notes become that project's minutes")}</span></label>
+                  <div><ConfirmButton message={t("Move these meetings to the company meetings?")}>{t("Move")}</ConfirmButton></div>
+                </form>
+              </details>
+            )}
             {canEdit && (
               <form action={deleteMeeting}><Hidden values={{ project_id: pid, id: m.id }} />
                 <ConfirmButton className="link muted small" message={t("Delete this meeting with its minutes?")}>{t("Delete this meeting")}</ConfirmButton></form>

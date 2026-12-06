@@ -11,7 +11,7 @@ export type NewItem = { project_id?: number | null; topic: string; area?: string
 export async function createItem(c: Tx, meetingId: number, it: NewItem): Promise<number> {
   const id = (await c.query<{ id: number }>(
     `INSERT INTO meeting_items (meeting_id, kind, topic, area, notes, assignee_id, due_date, status, closed_on, ref_no, project_id)
-     SELECT $1::int, $2::text, $3::text, $4::text, $5::text, $6::int, $7::date, $8::text, CASE WHEN $8::text = 'closed' THEN CURRENT_DATE ELSE NULL END,
+     SELECT $1::int, $2::text, $3::text, COALESCE((SELECT p.name FROM projects p WHERE p.id = $9::int), $4::text), $5::text, $6::int, $7::date, $8::text, CASE WHEN $8::text = 'closed' THEN CURRENT_DATE ELSE NULL END,
             COALESCE((SELECT MAX(i.ref_no) FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id
                        WHERE m.project_id IS NOT DISTINCT FROM me.project_id AND m.series IS NOT DISTINCT FROM me.series), 0) + 1,
             COALESCE(me.project_id, $9::int, ${PROJECT_OF("$4::text")})
@@ -29,6 +29,14 @@ export async function createItem(c: Tx, meetingId: number, it: NewItem): Promise
  * Returns how many items were loaded.
  */
 export async function loadOpenItems(c: Tx, meetingId: number): Promise<number> {
+  // the projects on the agenda of the meeting before this one stay on the agenda (their minutes start empty)
+  await c.query(
+    `INSERT INTO meeting_project_notes (meeting_id, project_id)
+     SELECT $1, n.project_id FROM meeting_project_notes n
+      WHERE n.meeting_id = (SELECT m.id FROM meetings m, meetings me WHERE me.id = $1 AND m.project_id IS NOT DISTINCT FROM me.project_id
+                              AND m.series IS NOT DISTINCT FROM me.series AND m.id <> me.id AND (m.meeting_date, m.number) < (me.meeting_date, me.number)
+                            ORDER BY m.meeting_date DESC, m.number DESC LIMIT 1)
+     ON CONFLICT DO NOTHING`, [meetingId]);
   const r = await c.query<{ id: number }>(
     `WITH me AS (SELECT id, project_id, series, meeting_date, number FROM meetings WHERE id = $1),
      latest AS (
