@@ -55,7 +55,7 @@ export const ITEM_STATUSES: readonly Opt[] = [
   { key: "on_hold", label: "On hold", color: "#8e4ec6" },
   { key: "closed", label: "Closed", color: "#2ba24c" },
 ];
-export const MEETING_SERIES = ["Weekly site meeting", "Owner / architect / contractor", "Pre-construction", "Safety meeting", "Coordination (MEP)", "Subcontractor kick-off", "Snagging walk-through", "Other"];
+export const MEETING_SERIES = ["Production meeting", "Weekly site meeting", "Owner / architect / contractor", "Pre-construction", "Safety meeting", "Coordination (MEP)", "Subcontractor kick-off", "Snagging walk-through", "Other"];
 
 export const SAFETY_KINDS: readonly (Opt & { incident: boolean; follow: boolean })[] = [
   { key: "incident", label: "Incident", color: "#e5484d", incident: true, follow: true },

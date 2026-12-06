@@ -29,6 +29,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
                 <button className="ghost" title={t("Adds a worked example project with plans, pins, tasks and a form")}>{t("Load sample project")}</button>
               </form>
             )}
+            <Link className="btn ghost" href="/meetings">{t("Company meetings")}</Link>
             {owner && <Link className="btn" href="/?new=1">{t("+ New project")}</Link>}
           </div>
         </div>

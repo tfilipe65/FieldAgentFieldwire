@@ -16,7 +16,7 @@ export type ProgRow = {
   resource: string | null; // who does it
 };
 export type Parsed = { rows: ProgRow[]; warnings: string[]; format: "xlsx" | "csv" | "msproject" };
-export class ProgrammeError extends Error {}
+export class ProgrammeError extends Error { detail?: string; }
 
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -42,7 +42,7 @@ export function parseDate(v: unknown): string | null {
   const s = String(v).trim();
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return isoOf(+m[1], +m[2], +m[3]);
-  m = /(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/.exec(s);                 // day first, as in Portugal
+  m = /(?<![\d.])(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?![\d.])/.exec(s) ?? /(?<![\d.])(\d{1,2})[.\-](\d{1,2})[.\-](\d{4})(?![\d.])/.exec(s);   // day first, as in Portugal
   if (m) return isoOf(year4(+m[3]), +m[2], +m[1]);
   m = /(\d{1,2})\s*(?:de\s+)?([A-Za-zçÇ]{3,10})\.?\s*(?:de\s+)?(\d{2,4})/.exec(s); // 3 Dec 2026, 3 de dezembro de 2026
   if (m) { const mo = MONTHS[m[2].toLowerCase()]; if (mo) return isoOf(year4(+m[3]), mo, +m[1]); }
@@ -266,11 +266,63 @@ function applyStatuses(rows: ProgRow[], sheets: Cell[][][]) {
 
 /** The first sheet whose rows have the columns we need; the others (covers, notes, working sheets) are skipped. */
 function firstSheetWithColumns(sheets: Cell[][][]): { rows: ProgRow[]; warnings: string[] } {
-  let last: unknown;
   for (const tbl of sheets) {
-    try { const r = tableToRows(tbl); if (r.rows.length) { applyStatuses(r.rows, sheets); return r; } } catch (e) { last = e; }
+    try { const r = tableToRows(tbl); if (r.rows.length) { applyStatuses(r.rows, sheets); return r; } } catch { /* try the next sheet */ }
   }
-  throw last ?? new ProgrammeError("no-columns");
+  // no sheet has headings we know: work the columns out from what is in them (a name column and two columns of dates)
+  for (const tbl of sheets) {
+    const rows = guessRows(tbl);
+    if (rows) { applyStatuses(rows, sheets); return { rows, warnings: ["guessed"] }; }
+  }
+  const seen = sheets.map(headingsSeen).join(" ");
+  const err = new ProgrammeError(/(quantity|quantidade|\brate\b|preco unit|unit price)/i.test(seen) && !/(start|inicio|finish|fim)/i.test(seen) ? "estimate" : "no-columns");
+  err.detail = sheets.map((tbl, i) => `#${i + 1}: ` + (headingsSeen(tbl) || "(empty)")).join("  ·  ").slice(0, 400);
+  throw err;
+}
+
+/** For the error message: the row that looks most like headings, so a person can see what the file holds. */
+function headingsSeen(tbl: Cell[][]): string {
+  let best: string[] = [];
+  for (const r of tbl.slice(0, 30)) {
+    const texts = (r ?? []).filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim().slice(0, 24));
+    if (texts.length > best.length) best = texts;
+  }
+  return best.slice(0, 8).join(" | ");
+}
+
+/** A table whose headings are not recognised: the name column is the one with the most text, the dates are the two columns with the most dates. */
+function guessRows(tbl: Cell[][]): ProgRow[] | null {
+  const width = Math.max(0, ...tbl.map((r) => r?.length ?? 0));
+  const isDate = (v: Cell) => { if (v == null || v === "") return false; const d = parseDate(v); return d !== null && d >= "2000-01-01" && d <= "2100-12-31" && (typeof v !== "number" || (v > 36526 && v < 73415)); };
+  const dateCols: [number, number][] = [];
+  for (let c = 0; c < width; c++) {
+    let n = 0;
+    for (const r of tbl) if (r && isDate(r[c] ?? null)) n++;
+    if (n >= 3) dateCols.push([c, n]);
+  }
+  if (dateCols.length < 2) return null;
+  const [startCol, endCol] = dateCols.sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]).sort((a, b) => a - b);
+  let nameCol = -1, best = 0;
+  for (let c = 0; c < width; c++) {
+    if (c === startCol || c === endCol) continue;
+    let n = 0;
+    for (const r of tbl) { const v = r?.[c]; if (typeof v === "string" && v.trim().length > 2 && !isDate(v)) n++; }
+    if (n > best) { best = n; nameCol = c; }
+  }
+  if (nameCol < 0 || best < 3) return null;
+  const rows: ProgRow[] = [];
+  for (const r of tbl) {
+    if (!r) continue;
+    const name = typeof r[nameCol] === "string" ? String(r[nameCol]).trim() : "";
+    const start = parseDate(r[startCol] ?? null), end = parseDate(r[endCol] ?? null);
+    if (!name || (!start && !end) || (!start && !end && name.length > 70)) continue;
+    rows.push({ name: name.slice(0, 200), start: start ?? end, end: end ?? start, milestone: false, percent: null, group: null, summary: false, level: 1, resource: null });
+  }
+  // a real programme has dates on nearly every line, and a finish that is not before its start
+  let texts = 0;
+  for (const r of tbl) if (typeof r?.[nameCol] === "string" && String(r[nameCol]).trim().length > 2) texts++;
+  const ordered = rows.filter((r) => r.start! <= r.end!).length;
+  return rows.length >= 3 && rows.length >= texts * 0.7 && ordered >= rows.length * 0.9 ? rows : null;
 }
 
 // ---------- entry point ----------
@@ -281,7 +333,7 @@ export function parseProgramme(filename: string, buf: Buffer): Parsed {
   let out: { rows: ProgRow[]; warnings: string[] }, format: Parsed["format"];
   try {
     if (ext === "xlsx" || ext === "xlsm") { format = "xlsx"; out = firstSheetWithColumns(readXlsxSheets(buf)); }
-    else if (ext === "csv" || ext === "txt") { format = "csv"; out = tableToRows(readCsv(buf)); }
+    else if (ext === "csv" || ext === "txt") { format = "csv"; out = firstSheetWithColumns([readCsv(buf)]); }
     else if (ext === "xml") { format = "msproject"; out = readMsProject(buf); }
     else throw new ProgrammeError("type");
   } catch (e) {

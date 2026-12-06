@@ -1,17 +1,21 @@
 import { STATUSES } from "@/lib/status";
 import type { Cat, Loc } from "@/lib/queries";
 import { getT } from "@/lib/i18n/server";
+import { q } from "@/lib/db";
+import { buildTree } from "@/lib/schedule";
 
 export type TaskFormValues = {
   title?: string; description?: string | null; status?: string; category_id?: number | null; assignee_id?: number | null;
   location_id?: number | null; start_date?: string | null; end_date?: string | null; manpower?: number | null; cost?: number | null;
-  tags?: string[]; watchers?: number[];
+  tags?: string[]; watchers?: number[]; schedule_item_id?: number | null;
 };
 
-export async function TaskFields({ v = {}, cats, locs, people, full, newTask }: {
-  v?: TaskFormValues; cats: Cat[]; locs: Loc[]; people: { id: number; name: string }[]; full?: boolean; newTask?: boolean;
+export async function TaskFields({ v = {}, cats, locs, people, full, newTask, projectId }: {
+  projectId?: number; v?: TaskFormValues; cats: Cat[]; locs: Loc[]; people: { id: number; name: string }[]; full?: boolean; newTask?: boolean;
 }) {
   const { t: tr } = await getT();
+  // the schedule activities this task can belong to (the Schedule chart shows the task under its activity)
+  const acts = projectId ? buildTree(await q("SELECT id, parent_id, sort_order, name, start_date, finish_date, percent_complete, milestone, resource, notes FROM schedule_items WHERE project_id = $1", [projectId])) : [];
   return (
     <div className="fields">
       <label className="f wide">
@@ -29,6 +33,8 @@ export async function TaskFields({ v = {}, cats, locs, people, full, newTask }: 
       <label className="f"><span>{tr("Location")}</span>
         <select name="location_id" defaultValue={v.location_id ?? ""}><option value="">—</option>
           {locs.map((l) => <option key={l.id} value={l.id}>{"  ".repeat(l.depth)}{l.name}</option>)}</select></label>
+      {acts.length > 0 && <label className="f wide"><span>{tr("Schedule activity")}</span>
+        <select name="schedule_item_id" defaultValue={v.schedule_item_id ?? ""}><option value="">— {tr("not linked")}</option>{acts.filter((a) => !a.milestone).map((a) => <option key={a.id} value={a.id}>{"  ".repeat(a.level)}{a.wbs} {a.name}</option>)}</select></label>}
       <label className="f"><span>{tr("Start date")}</span><input type="date" name="start_date" defaultValue={v.start_date ?? ""} /></label>
       <label className="f"><span>{tr("Due date")}</span><input type="date" name="end_date" defaultValue={v.end_date ?? ""} /></label>
       <label className="f"><span>{tr("Tags (separate with commas)")}</span><input name="tags" defaultValue={(v.tags ?? []).join(", ")} placeholder={tr("urgent, rework")} /></label>

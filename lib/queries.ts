@@ -13,7 +13,7 @@ export type TaskRow = {
   pin_x: number | null; pin_y: number | null; start_date: string | null; end_date: string | null;
   manpower: number | null; cost: number | null; created_at: string; updated_at: string; completed_at: string | null;
   category: string | null; category_color: string | null; assignee: string | null; sheet_number: string | null;
-  tags: string[] | null; checks: number; checks_done: number; photos: number; messages: number;
+  schedule_item_id: number | null; tags: string[] | null; checks: number; checks_done: number; photos: number; messages: number;
 };
 
 export async function members(projectId: number) {

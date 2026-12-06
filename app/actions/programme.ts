@@ -20,17 +20,19 @@ export async function readProgramme(_prev: ReadState, fd: FormData): Promise<Rea
     const parsed = parseProgramme(name, Buffer.from(await (f as File).arrayBuffer()));
     return {
       filename: name, project: pid, rows: parsed.rows,
-      warnings: parsed.warnings.map((w) => { const m = /^(\d+) dates could not be read/.exec(w); return m ? t("{n} dates could not be read and were left empty", { n: m[1] }) : w; }),
+      warnings: parsed.warnings.map((w) => { if (w === "guessed") return t("The columns had no headings I know, so they were worked out from the dates and the text. Check the rows below."); const m = /^(\d+) dates could not be read/.exec(w); return m ? t("{n} dates could not be read and were left empty", { n: m[1] }) : w; }),
     };
   } catch (e) {
     const code = e instanceof ProgrammeError ? e.message : "unreadable";
     const msg: Record<string, string> = {
       type: t("This file type is not supported. Save the programme as Excel (.xlsx) or CSV, or in MS Project use File > Save As > XML."),
+      estimate: t("This looks like a cost estimate (quantities and rates), not a programme: it has no start and finish dates. Use Budget > Import the budget for it."),
       size: t("The file is too big (12 MB at most)."),
       empty: t("No tasks were found in the file."),
       "no-columns": t("Could not find the columns. The first rows need headings such as Task, Start and Finish (or Tarefa, Início and Fim)."),
       unreadable: t("The file could not be read. Is it a real Excel, CSV or MS Project XML file?"),
     };
-    return { error: msg[code] ?? msg.unreadable };
+    const detail = e instanceof ProgrammeError && e.detail ? " " + t("What the file holds: {seen}", { seen: e.detail }) : "";
+    return { error: (msg[code] ?? msg.unreadable) + detail };
   }
 }

@@ -405,3 +405,10 @@ select.itemstatus { font-size: 12px; font-weight: 700; padding: 3px 6px; border-
 .bt tr.tot td { font-weight: 700; background: #f6f8fa; border-top: 2px solid var(--line); position: sticky; bottom: 0; z-index: 2; }
 .bt tr.tot td.sticky { z-index: 5; }
 .neg { color: #e5484d; }
+
+/* field tasks drawn under their schedule activity */
+.sch-row.tk { height: 30px; }
+.sch-row.tk .c-name { font-size: 12.5px; }
+.sch-row.tk .c-name a { color: var(--ink, #1c2733); }
+.sbar.task { top: 11px; height: 9px; border-radius: 2px; background: var(--c, #2f80ed); opacity: .8; }
+.sdot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }

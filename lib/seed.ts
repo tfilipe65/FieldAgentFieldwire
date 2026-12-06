@@ -317,6 +317,11 @@ async function seedControls(p: number, uid: number, maria: number, joao: number,
   await si(ph4, 43, "Electrical first fix", 60, 95, 0, false, "Luz Algarve Lda");
   await si(null, 50, "Handover", 160, 160, 0, true);
 
+  // some field tasks belong to schedule activities
+  for (const [task, act] of [["Crack in kitchen lintel", "Columns & first floor slab"], ["Socket positions in living room", "Electrical first fix"], ["Ensuite waterproofing", "Roof & terrace waterproofing"],
+    ["Roof tiles delivery", "Roof slab & parapets"], ["Master bedroom window sill height", "Blockwork walls"], ["Seal terrace drainage outlet", "Roof & terrace waterproofing"]])
+    await q("UPDATE tasks SET schedule_item_id = (SELECT id FROM schedule_items WHERE project_id = $1 AND name = $2 LIMIT 1) WHERE project_id = $1 AND title = $3", [p, act, task]);
+
   // safety ledger
   type Extra = { injury?: boolean; lost?: number; attendees?: number; trade?: number | null; action?: string };
   const saf = async (n: number, when: number, kind: string, sev: string | null, title: string, desc: string | null, status: string, x: Extra = {}) =>

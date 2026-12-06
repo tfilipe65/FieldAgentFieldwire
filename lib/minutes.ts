@@ -1,19 +1,23 @@
 import "server-only";
 import type { Tx } from "./db";
 
+/** The project an area names (by name or code), so an item of a company meeting is tagged with its project. */
+export const PROJECT_OF = (area: string) => `(SELECT p.id FROM projects p WHERE lower(p.name) = lower(trim(${area})) OR lower(p.code) = lower(trim(${area})) ORDER BY p.archived, p.id LIMIT 1)`;
+
 /** One minute item to create. */
-export type NewItem = { topic: string; area?: string | null; assignee_id?: number | null; due_date?: string | null; status?: string; notes?: string | null; kind?: "agenda" | "action" };
+export type NewItem = { project_id?: number | null; topic: string; area?: string | null; assignee_id?: number | null; due_date?: string | null; status?: string; notes?: string | null; kind?: "agenda" | "action" };
 
 /** Creates a brand new minute item in a meeting: its number (#12) is the next free number in the meeting's series. */
 export async function createItem(c: Tx, meetingId: number, it: NewItem): Promise<number> {
   const id = (await c.query<{ id: number }>(
-    `INSERT INTO meeting_items (meeting_id, kind, topic, area, notes, assignee_id, due_date, status, closed_on, ref_no)
+    `INSERT INTO meeting_items (meeting_id, kind, topic, area, notes, assignee_id, due_date, status, closed_on, ref_no, project_id)
      SELECT $1::int, $2::text, $3::text, $4::text, $5::text, $6::int, $7::date, $8::text, CASE WHEN $8::text = 'closed' THEN CURRENT_DATE ELSE NULL END,
             COALESCE((SELECT MAX(i.ref_no) FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id
-                       WHERE m.project_id = me.project_id AND m.series IS NOT DISTINCT FROM me.series), 0) + 1
+                       WHERE m.project_id IS NOT DISTINCT FROM me.project_id AND m.series IS NOT DISTINCT FROM me.series), 0) + 1,
+            COALESCE(me.project_id, $9::int, ${PROJECT_OF("$4::text")})
        FROM meetings me WHERE me.id = $1
      RETURNING id`,
-    [meetingId, it.kind ?? "action", it.topic, it.area ?? null, it.notes ?? null, it.assignee_id ?? null, it.due_date ?? null, it.status ?? "open"])).rows[0].id;
+    [meetingId, it.kind ?? "action", it.topic, it.area ?? null, it.notes ?? null, it.assignee_id ?? null, it.due_date ?? null, it.status ?? "open", it.project_id ?? null])).rows[0].id;
   await c.query("UPDATE meeting_items SET item_key = id WHERE id = $1", [id]);
   return id;
 }
@@ -30,11 +34,11 @@ export async function loadOpenItems(c: Tx, meetingId: number): Promise<number> {
      latest AS (
        SELECT DISTINCT ON (i.item_key) i.*
          FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id, me
-        WHERE m.project_id = me.project_id AND m.series IS NOT DISTINCT FROM me.series AND m.id <> me.id
+        WHERE m.project_id IS NOT DISTINCT FROM me.project_id AND m.series IS NOT DISTINCT FROM me.series AND m.id <> me.id
           AND (m.meeting_date, m.number) < (me.meeting_date, me.number)
         ORDER BY i.item_key, m.meeting_date DESC, m.number DESC, i.id DESC)
-     INSERT INTO meeting_items (meeting_id, kind, topic, area, assignee_id, due_date, status, item_key, ref_no, carried_from)
-     SELECT $1::int, l.kind, l.topic, l.area, l.assignee_id, l.due_date, l.status, l.item_key, l.ref_no, l.meeting_id
+     INSERT INTO meeting_items (meeting_id, kind, topic, area, assignee_id, due_date, status, item_key, ref_no, carried_from, project_id)
+     SELECT $1::int, l.kind, l.topic, l.area, l.assignee_id, l.due_date, l.status, l.item_key, l.ref_no, l.meeting_id, l.project_id
        FROM latest l
       WHERE l.status <> 'closed' AND NOT EXISTS (SELECT 1 FROM meeting_items x WHERE x.meeting_id = $1 AND x.item_key = l.item_key)
       ORDER BY l.area NULLS FIRST, l.ref_no

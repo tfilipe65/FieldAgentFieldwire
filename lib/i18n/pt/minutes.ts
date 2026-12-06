@@ -70,4 +70,12 @@ export const PT_MINUTES: Record<string, string> = {
   "The chart is drawn from the start and due dates of the tasks.": "O diagrama é desenhado a partir das datas de início e de fim das tarefas.",
   "Give tasks a start and due date, or import your programme from Excel or MS Project, and they appear here. Milestones show up too.": "Dê às tarefas uma data de início e de fim, ou importe o seu plano de trabalhos do Excel ou do MS Project, e elas aparecem aqui. Os marcos também aparecem.",
   "imported programme": "plano de trabalhos importado",
+  "The columns had no headings I know, so they were worked out from the dates and the text. Check the rows below.": "As colunas não tinham cabeçalhos que eu conheça, por isso foram deduzidas das datas e do texto. Verifique as linhas abaixo.",
+  "What the file holds: {seen}": "O que o ficheiro contém: {seen}",
+  "This looks like a cost estimate (quantities and rates), not a programme: it has no start and finish dates. Use Budget > Import the budget for it.": "Isto parece uma estimativa de custos (quantidades e preços), não um plano de trabalhos: não tem datas de início e de fim. Use Orçamento > Importar o orçamento para este ficheiro.",
+  // company-wide meetings
+  "Company meetings": "Reuniões da empresa",
+  "Invite everybody": "Convidar todos",
+  "Production meeting": "Reunião de produção",
+  "Open items from the company meetings": "Pontos em aberto das reuniões da empresa",
 };

@@ -7,6 +7,8 @@ import { createTask } from "@/app/actions/tasks";
 import { AutoForm } from "@/app/ui/AutoForm";
 import { Flash, Hidden, StatusBadge, href, sv, type SP } from "@/app/ui/bits";
 import { GanttChart, type GanttMark } from "@/app/ui/Gantt";
+import { ScheduleChart } from "@/app/ui/ScheduleChart";
+import type { Item } from "@/lib/schedule";
 import { q } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { Board } from "./Board";
@@ -26,6 +28,7 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
     taskRows(where, args, view === "gantt" ? "COALESCE(t.start_date, t.end_date), t.number" : "t.number DESC"),
     categories(p.id), locations(p.id), assignable(p.id), tagsOf(p.id)]);
   const base = `/projects/${p.id}/tasks`;
+  const scheduleItems = view === "gantt" ? await q<Item>("SELECT id, parent_id, sort_order, name, start_date, finish_date, percent_complete, milestone, resource, notes FROM schedule_items WHERE project_id = $1", [p.id]) : [];
   const marks: GanttMark[] = view === "gantt"
     ? (await q<{ id: number; name: string; due_date: string; completed_on: string | null; color: string }>("SELECT id, name, due_date, completed_on, color FROM milestones WHERE project_id = $1 ORDER BY due_date", [p.id]))
         .map((m) => ({ key: String(m.id), date: m.due_date, color: m.color, name: m.name, done: !!m.completed_on }))
@@ -103,13 +106,23 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
         )}
 
         {view === "calendar" && <Calendar rows={rows} base={base} sp={sp} />}
-        {view === "gantt" && canEdit && (
+        {view === "gantt" && scheduleItems.length > 0 && (
+          <>
+            <div className="row noprint" style={{ marginBottom: 10 }}>
+              <Link className="btn ghost sm" href={`/projects/${p.id}/schedule`}>{tr("Open the Schedule")}</Link>
+              <span className="muted small">{tr("The programme with your field tasks under their activities. Link a task to an activity on the task itself.")}</span>
+            </div>
+            <ScheduleChart projectId={p.id} canEdit={canEdit} view="gantt" weeks={3} zoom="fit" items={scheduleItems}
+              tasks={rows.map((r) => ({ id: r.id, number: r.number, title: r.title, status: r.status, start: r.start_date, end: r.end_date, item: r.schedule_item_id }))} />
+          </>
+        )}
+        {view === "gantt" && scheduleItems.length === 0 && canEdit && (
           <div className="row noprint" style={{ marginBottom: 10 }}>
             <Link className="btn ghost sm" href={`/projects/${p.id}/schedule`}>{tr("Open the Schedule")}</Link>
             <span className="muted small">{tr("This chart shows the field tasks. The programme, with phases and resources, is on the Schedule page.")}</span>
           </div>
         )}
-        {view === "gantt" && (
+        {view === "gantt" && scheduleItems.length === 0 && (
           <GanttChart head={tr("Task")} marks={marks} addMilestoneHref={canEdit ? `/projects/${p.id}/milestones?new=1` : undefined}
             empty={tr("Give tasks a start and due date and they appear here. Milestones show up too.")}
             rows={rows.filter((r) => r.start_date || r.end_date).map((r) => ({
@@ -124,7 +137,7 @@ export default async function Tasks({ params, searchParams }: { params: Promise<
           <form action={createTask} className="modal">
             <Hidden values={{ project_id: p.id, back: href(base, sp, { new: null }) }} />
             <h2>{tr("New task")}</h2>
-            <TaskFields newTask cats={cats} locs={locs} people={people} />
+            <TaskFields newTask projectId={p.id} cats={cats} locs={locs} people={people} />
             <div className="row" style={{ marginTop: 14 }}><button>{tr("Create task")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{tr("Cancel")}</Link></div>
           </form>
         </div>

@@ -93,3 +93,19 @@ export async function projectsFor(u: User) {
      WHERE ($1 = 'ADMIN' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $2))
      ORDER BY p.archived, p.name`, [u.role, u.uid]);
 }
+
+/** Company-wide pages (the production meetings): any signed-in user sees them; admins and editors of any project change them. */
+export async function companyPage(): Promise<{ u: User; canEdit: boolean }> {
+  const u = await requireUser();
+  return { u, canEdit: await companyCanEdit(u) };
+}
+async function companyCanEdit(u: User) {
+  return u.role === "ADMIN" || !!(await q1("SELECT 1 FROM project_members WHERE user_id = $1 AND role <> 'follower' LIMIT 1", [u.uid]));
+}
+export async function companyAction(need: "view" | "edit" = "edit"): Promise<{ u: User }> {
+  const { t } = await getT();
+  const u = await currentUser();
+  if (!u) throw new Error(t("Not signed in"));
+  if (need === "edit" && !(await companyCanEdit(u))) throw new Error(t("Followers can't change things"));
+  return { u };
+}

@@ -5,6 +5,7 @@ import { tradesOf } from "@/lib/records";
 import { buildTree, spanDays, type Item, type Node } from "@/lib/schedule";
 import { dmy, today } from "@/lib/fmt";
 import { createScheduleItem, deleteScheduleItem, saveScheduleItem, setSchedulePercent } from "@/app/actions/schedule";
+import { ScheduleChart, ZOOMS, type TaskBar } from "@/app/ui/ScheduleChart";
 import { PrintButton } from "@/app/ui/PrintButton";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { getT } from "@/lib/i18n/server";
@@ -14,9 +15,6 @@ const DAY = 86400000;
 const ms = (d: string) => Date.parse(d + "T00:00:00Z");
 const iso = (n: number) => new Date(n).toISOString().slice(0, 10);
 const short = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}`;
-// pixels per day when zoomed; "fit" stretches the whole programme over the width that is there
-const ZOOMS = [["fit", "Fit"], ["m", "Months"], ["w", "Weeks"], ["d", "Days"]] as const;
-const PX: Record<string, number> = { m: 3.5, w: 9, d: 22 };
 
 export default async function Schedule({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
@@ -26,6 +24,10 @@ export default async function Schedule({ params, searchParams }: { params: Promi
   const view = sv(sp, "view") === "lookahead" ? "lookahead" : "gantt";
   const weeks = Math.min(6, Math.max(1, Number(sv(sp, "weeks")) || 3));
   const zoom = ZOOMS.some(([k]) => k === sv(sp, "z")) ? sv(sp, "z") : "fit";
+  const showTasks = sv(sp, "tasks") !== "0";
+  const tasks = showTasks ? await q<TaskBar>(
+    `SELECT id, number, title, status, start_date AS start, end_date AS "end", schedule_item_id AS item FROM tasks
+     WHERE project_id = $1 AND (schedule_item_id IS NOT NULL OR start_date IS NOT NULL OR end_date IS NOT NULL) ORDER BY number`, [p.id]) : [];
   const items = await q<Item>(
     "SELECT id, parent_id, sort_order, name, start_date, finish_date, percent_complete, milestone, resource, notes FROM schedule_items WHERE project_id = $1", [p.id]);
   const trades = await tradesOf(p.id);
@@ -33,38 +35,8 @@ export default async function Schedule({ params, searchParams }: { params: Promi
   const t0 = today();
   const late = (n: Node) => n.pct < 100 && !!n.finish && n.finish < t0;
 
-  // the time window: the whole programme, or the coming weeks from this Monday
   const monday = ms(t0) - ((new Date(ms(t0)).getUTCDay() + 6) % 7) * DAY;
-  const dated = all.filter((n) => n.start && n.finish);
-  const winStart = view === "lookahead" ? monday : dated.length ? Math.min(...dated.map((n) => ms(n.start!))) - 2 * DAY : ms(t0);
-  const winEnd = view === "lookahead" ? monday + weeks * 7 * DAY - DAY : dated.length ? Math.max(...dated.map((n) => ms(n.finish!))) + 3 * DAY : ms(t0) + 30 * DAY;
-  const span = Math.max(DAY, winEnd - winStart + DAY);
-  const pos = (d: string) => ((ms(d) - winStart) / span) * 100;
-  const chartMin = view === "lookahead" ? 480 : zoom === "fit" ? 560 : Math.max(560, Math.round((span / DAY) * PX[zoom]));
-  const todayPos = pos(t0);
-
-  // the lookahead: unfinished tasks active in the window, each under its phase heading
-  const lookaheadRows = () => {
-    const hit = new Set(all.filter((n) => !n.summary && n.finish && n.start && ms(n.finish) >= winStart && ms(n.start) <= winEnd && n.pct < 100).map((n) => n.id));
-    const keep = new Set<number>(hit);
-    all.forEach((n, i) => { if (!n.summary) return; for (let j = i + 1; j < all.length && all[j].level > n.level; j++) if (hit.has(all[j].id)) { keep.add(n.id); break; } });
-    return all.filter((n) => keep.has(n.id));
-  };
-  const rows = view === "lookahead"
-    ? lookaheadRows()
-    : all;
-
-  // month lines (and week lines when zoomed in), as one background shared by every row
-  const lines: { at: number; strong: boolean; label?: string }[] = [];
-  for (let d = new Date(winStart); d.getTime() <= winEnd; d = new Date(d.getTime() + DAY)) {
-    const strong = d.getUTCDate() === 1, weekly = d.getUTCDay() === 1 && (view === "lookahead" || zoom === "w" || zoom === "d");
-    if (d.getTime() > winStart && (strong || weekly)) lines.push({ at: ((d.getTime() - winStart) / span) * 100, strong });
-  }
-  const labels: { at: number; text: string }[] = [];
-  if (view === "lookahead") for (let w = 0; w < weeks; w++) labels.push({ at: ((monday + w * 7 * DAY - winStart) / span) * 100, text: t("w/c {date}", { date: dmy(iso(monday + w * 7 * DAY)).slice(0, 5) }) });
-  else for (let d = new Date(winStart); d.getTime() <= winEnd; d = new Date(d.getTime() + DAY))
-    if (d.getUTCDate() === 1 || d.getTime() === winStart) labels.push({ at: ((d.getTime() - winStart) / span) * 100, text: d.toLocaleDateString(tag, { month: "short", timeZone: "UTC" }).replace(".", "") + (d.getUTCMonth() === 0 || d.getTime() === winStart ? " " + d.getUTCFullYear() : "") });
-  const grid = lines.map((l) => `linear-gradient(${l.strong ? "#cfd7e1" : "#e9edf2"},${l.strong ? "#cfd7e1" : "#e9edf2"}) ${l.at.toFixed(3)}% 0/1px 100% no-repeat`).join(",") || "none";
+  const winStart = monday, winEnd = monday + weeks * 7 * DAY - DAY;
 
   // numbers for the top cards
   const leaves = all.filter((n) => !n.summary);
@@ -77,6 +49,7 @@ export default async function Schedule({ params, searchParams }: { params: Promi
   const keep = (extra: Record<string, string>) => {
     const u = new URLSearchParams();
     if (view === "lookahead") { u.set("view", "lookahead"); u.set("weeks", String(weeks)); } else if (zoom !== "fit") u.set("z", zoom);
+    if (!showTasks) u.set("tasks", "0");
     for (const [k, v] of Object.entries(extra)) u.set(k, v);
     const s2 = u.toString();
     return s2 ? `${base}?${s2}` : base;
@@ -127,75 +100,27 @@ export default async function Schedule({ params, searchParams }: { params: Promi
             <Link href={base} className={view === "gantt" ? "on" : ""}>{t("Gantt (full schedule)")}</Link>
             <Link href={`${base}?view=lookahead&weeks=${weeks}`} className={view === "lookahead" ? "on" : ""}>{t("Lookahead")}</Link>
           </div>
+          <Link className={`btn ghost sm${showTasks ? " on" : ""}`} style={{ marginLeft: "auto" }} href={(() => { const u = new URLSearchParams(); if (view === "lookahead") { u.set("view", "lookahead"); u.set("weeks", String(weeks)); } else if (zoom !== "fit") u.set("z", zoom); if (showTasks) u.set("tasks", "0"); const s2 = u.toString(); return s2 ? `${base}?${s2}` : base; })()}>{t("Show field tasks")}</Link>
           {view === "gantt" && (
-            <span className="row" style={{ gap: 4, marginLeft: "auto" }}>
+            <span className="row" style={{ gap: 4 }}>
               <span className="muted small">{t("Zoom")}</span>
               {ZOOMS.map(([k, label]) => <Link key={k} className={`btn ghost sm${zoom === k ? " on" : ""}`} href={k === "fit" ? base : `${base}?z=${k}`}>{t(label)}</Link>)}
             </span>
           )}
           {view === "lookahead" && (
-            <span className="row" style={{ gap: 4, marginLeft: "auto" }}>
+            <span className="row" style={{ gap: 4 }}>
               {[1, 2, 3, 4, 5, 6].map((w) => <Link key={w} className={`btn ghost sm${weeks === w ? " on" : ""}`} href={`${base}?view=lookahead&weeks=${w}`}>{w === 1 ? t("1 week") : t("{n} weeks", { n: w })}</Link>)}
             </span>
           )}
         </div>
         {view === "lookahead" && <p className="muted small" style={{ marginTop: 0 }}>{t("Unfinished tasks active between {from} and {to}.", { from: dmy(iso(winStart)), to: dmy(iso(winEnd)) })}</p>}
 
-        {all.length === 0 ? (
+        {all.length === 0 && tasks.length === 0 ? (
           <div className="empty">
             {t("No schedule yet.")} {canEdit && <>{t("Add the first task, or")} <Link href={`${base}/import`}>{t("import your programme from Excel or MS Project")}</Link>.</>}
           </div>
         ) : (
-          <div className="sch" style={{ "--grid": grid, "--chartmin": `${chartMin}px` } as React.CSSProperties}>
-            <div className="sch-in">
-              <div className="sch-row sch-head">
-                <div className="sch-left">
-                  <span className="c-wbs">WBS</span><span className="c-name">{t("Task")}</span><span className="c-res">{t("Resource")}</span><span className="c-dates">{t("Start")} – {t("Finish")}</span><span className="c-pct">%</span>
-                </div>
-                <div className="sch-chart">
-                  {labels.map((l, i) => <span key={i} className="sch-mark" style={{ left: `${l.at}%` }}>{l.text}</span>)}
-                </div>
-              </div>
-              {rows.map((n) => {
-                const left = n.start ? Math.max(0, pos(n.start)) : 0, right = n.finish ? Math.min(100, pos(iso(ms(n.finish) + DAY))) : 0;
-                const lateRow = late(n), doneRow = n.pct >= 100;
-                return (
-                  <div key={n.id} className={`sch-row${n.summary ? " ph" : ""}`}>
-                    <div className="sch-left">
-                      <span className="c-wbs muted">{n.wbs}</span>
-                      <span className="c-name" style={{ paddingLeft: n.level * 14 }} title={n.name}>
-                        {canEdit ? <Link href={keep({ edit: String(n.id) })}>{n.milestone ? "◆ " : ""}{n.name}</Link> : <>{n.milestone ? "◆ " : ""}{n.name}</>}
-                      </span>
-                      <span className="c-res small" title={n.resource ?? ""}>{n.resource}</span>
-                      <span className={`c-dates small${lateRow ? " overdue" : ""}`}>{n.start && n.finish ? (n.milestone || n.start === n.finish ? short(n.start) : `${short(n.start)} – ${short(n.finish)}`) : ""}</span>
-                      <span className="c-pct">
-                        {canEdit && !n.summary ? (
-                          <form action={setSchedulePercent} className="row noprint" style={{ gap: 2, flexWrap: "nowrap" }}>
-                            <Hidden values={{ project_id: p.id, id: n.id }} />
-                            <input name="percent_complete" inputMode="numeric" maxLength={3} defaultValue={n.pct} key={n.pct} aria-label="%" />
-                            <button className="pctok" title={t("Save % complete")}>✓</button>
-                          </form>
-                        ) : <span className="small muted">{n.pct}%</span>}
-                      </span>
-                    </div>
-                    <div className="sch-chart">
-                      {n.start && n.finish && (n.milestone ? (
-                        <span className={`sdia${doneRow ? " done" : ""}`} style={{ left: `${left}%` }} title={`${n.name} · ${dmy(n.start)}`} />
-                      ) : n.summary ? (
-                        <span className="sbar ph" style={{ left: `${left}%`, width: `${Math.max(0.6, right - left)}%`, "--p": `${n.pct}%` } as React.CSSProperties} title={`${n.name} · ${dmy(n.start)} – ${dmy(n.finish)} · ${n.pct}%`} />
-                      ) : (
-                        <span className={`sbar${doneRow ? " done" : lateRow ? " late" : ""}`}
-                          style={{ left: `${left}%`, width: `${Math.max(0.6, right - left)}%`, "--p": `${n.pct}%` } as React.CSSProperties}
-                          title={`${n.name} · ${dmy(n.start)} – ${dmy(n.finish)} · ${n.pct}%`} />
-                      ))}
-                      {todayPos >= 0 && todayPos <= 100 && <span className="stoday" style={{ left: `${todayPos}%` }} title={t("Today")} />}
-                    </div>
-                  </div>
-                );
-              })}
-              {rows.length === 0 && <div className="sch-row"><div className="sch-left"><span className="c-name muted">{t("Nothing scheduled in this window.")}</span></div><div className="sch-chart" /></div>}
-            </div>
-          </div>
+          <ScheduleChart projectId={p.id} canEdit={canEdit} view={view} weeks={weeks} zoom={zoom} items={items} tasks={tasks} editHref={canEdit ? (iid) => keep({ edit: String(iid) }) : undefined} />
         )}
         <p className="muted small noprint">{t("Blue fill = % complete · green = done · red = finish date passed and not complete · orange line = today · dark bar = a phase.")}</p>
       </div>

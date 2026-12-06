@@ -61,11 +61,11 @@ export async function createTask(fd: FormData) {
     const num = (await c.query<{ n: number }>("SELECT COALESCE(MAX(number),0)+1 AS n FROM tasks WHERE project_id = $1", [pid])).rows[0].n;
     const r = await c.query<{ id: number }>(
       `INSERT INTO tasks (project_id, number, title, description, status, category_id, assignee_id, location_id, sheet_id, pin_x, pin_y,
-         start_date, end_date, created_by, completed_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+         start_date, end_date, created_by, completed_at, schedule_item_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
       [pid, num, sc.title, s(fd, "description"), status, id(fd, "category_id"), id(fd, "assignee_id") ?? sc.assignee, id(fd, "location_id"), sheet,
        sheet ? n(fd, "pin_x") : null, sheet ? n(fd, "pin_y") : null, s(fd, "start_date"), s(fd, "end_date"), u.uid,
-       status === "completed" || status === "verified" ? new Date().toISOString() : null]);
+       status === "completed" || status === "verified" ? new Date().toISOString() : null, id(fd, "schedule_item_id")]);
     return r.rows[0].id;
   });
   for (const t of await tagIds(pid, tagNames)) await q("INSERT INTO task_tags (task_id, tag_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [taskId, t]);
@@ -86,8 +86,8 @@ export async function saveTask(fd: FormData) {
   if (start && end && end < start) fail(back, tr("The end date is before the start date"));
   await q(
     `UPDATE tasks SET title=$3, description=$4, category_id=$5, assignee_id=$6, location_id=$7, start_date=$8, end_date=$9,
-       manpower=$10, cost=$11, updated_at=now() WHERE id=$1 AND project_id=$2`,
-    [tid, pid, title, s(fd, "description"), id(fd, "category_id"), id(fd, "assignee_id"), id(fd, "location_id"), start, end, n(fd, "manpower"), n(fd, "cost")]);
+       manpower=$10, cost=$11, schedule_item_id=$12, updated_at=now() WHERE id=$1 AND project_id=$2`,
+    [tid, pid, title, s(fd, "description"), id(fd, "category_id"), id(fd, "assignee_id"), id(fd, "location_id"), start, end, n(fd, "manpower"), n(fd, "cost"), id(fd, "schedule_item_id")]);
   const tags = await tagIds(pid, (s(fd, "tags") ?? "").split(/[,\s]+/));
   await q("DELETE FROM task_tags WHERE task_id = $1", [tid]);
   for (const t of tags) await q("INSERT INTO task_tags (task_id, tag_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [tid, t]);

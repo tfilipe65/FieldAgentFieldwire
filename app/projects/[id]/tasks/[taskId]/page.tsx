@@ -70,9 +70,9 @@ export default async function TaskPage({ params, searchParams }: { params: Promi
             <form action={saveTask} className="card">
               {hidden}
               <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-                <TaskFields full cats={cats} locs={locs} people={people}
+                <TaskFields full projectId={p.id} cats={cats} locs={locs} people={people}
                   v={{ title: t.title, description: t.description, category_id: t.category_id, assignee_id: t.assignee_id, location_id: t.location_id, start_date: t.start_date,
-                    end_date: t.end_date, manpower: t.manpower, cost: t.cost, tags: t.tags ?? [], watchers }} />
+                    end_date: t.end_date, schedule_item_id: t.schedule_item_id, manpower: t.manpower, cost: t.cost, tags: t.tags ?? [], watchers }} />
                 {canEdit && <div style={{ marginTop: 14 }}><button>{tr("Save changes")}</button></div>}
               </fieldset>
             </form>

@@ -53,4 +53,9 @@ export const PT_SCHEDULE: Record<string, string> = {
   // the Tasks page hint
   "Open the Schedule": "Abrir o plano de trabalhos",
   "This chart shows the field tasks. The programme, with phases and resources, is on the Schedule page.": "Este diagrama mostra as tarefas de obra. O plano, com fases e recursos, está na página do plano de trabalhos.",
+  "Tasks not linked to the schedule": "Tarefas não ligadas ao plano de trabalhos",
+  "Schedule activity": "Atividade do plano de trabalhos",
+  "not linked": "sem ligação",
+  "Show field tasks": "Mostrar tarefas de obra",
+  "The programme with your field tasks under their activities. Link a task to an activity on the task itself.": "O plano com as tarefas de obra por baixo das respetivas atividades. Ligue uma tarefa a uma atividade na própria tarefa.",
 };
