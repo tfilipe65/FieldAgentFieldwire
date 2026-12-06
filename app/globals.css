@@ -422,6 +422,11 @@ table.t.bt td.n, table.t.bt th.n { text-align: right; }
 .nbadge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; margin-left: auto; box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
 .side nav a .nbadge { box-shadow: none; }
 .pcard { position: relative; }
+.pcard-link { display: block; text-decoration: none; color: inherit; }
+.pcard-admin { display: flex; gap: 16px; align-items: center; padding: 7px 14px 9px; border-top: 1px solid var(--line); font-size: 12px; }
+.pcard-admin .link { font-size: 12px; }
+.pcard-admin .danger-link { color: var(--danger); text-decoration: none; }
+.pcard-admin .danger-link:hover { text-decoration: underline; }
 .pcard .nbadge { position: absolute; top: 10px; right: 10px; min-width: 28px; height: 28px; border-radius: 14px; font-size: 14px; }
 .pcard .alerts { font-size: 12px; color: #c43b3f; font-weight: 600; }
 

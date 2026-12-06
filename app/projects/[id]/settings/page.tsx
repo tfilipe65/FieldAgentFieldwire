@@ -95,7 +95,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
             <div className="row" style={{ alignItems: "flex-end" }}>
               <form action={archiveProject}><Hidden values={h} /><button className="ghost">{p.archived ? tr("Restore project") : tr("Archive project")}</button></form>
               <form action={deleteProject} className="row"><Hidden values={h} />
-                <label className="f"><span>{tr("Type the project name to delete everything in it")}</span><input name="confirm" autoComplete="off" style={{ width: 300 }} /></label>
+                <label className="f"><span>{tr("Type the project name to delete everything in it")} · {tr("A backup copy is saved first, in the project-backups folder of the SiteAgent data.")}</span><input name="confirm" autoComplete="off" style={{ width: 300 }} /></label>
                 <ConfirmButton className="danger" message={tr("Delete this project, its plans, tasks, photos and forms for good?")}>{tr("Delete project")}</ConfirmButton></form>
             </div>
           </div>

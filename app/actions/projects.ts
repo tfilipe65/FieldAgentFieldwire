@@ -4,7 +4,7 @@ import path from "path";
 import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { currentUser, projectAction, requireUser } from "@/lib/auth";
-import { filesDir } from "@/lib/data-dir";
+import { dataDir, filesDir } from "@/lib/data-dir";
 import { fail } from "@/lib/fail";
 import { s, id } from "@/lib/form";
 import { createSampleProject, setupProject, SAMPLE_NAME } from "@/lib/seed";
@@ -51,14 +51,65 @@ export async function archiveProject(fd: FormData) {
   redirect("/");
 }
 
+/**
+ * Fail-safe before a project is deleted: everything that goes with it (every row that would be removed with it, found by following the
+ * cascading foreign keys) and its uploaded files are copied to <data folder>\project-backups\<name> first. Returns the folder name.
+ * When the copy cannot be written, the caller deletes nothing.
+ */
+async function snapshotProject(pid: number, name: string): Promise<string> {
+  const dump: Record<string, Record<string, unknown>[]> = {};
+  const seen = new Map<string, Set<string>>();
+  const add = (table: string, rows: Record<string, unknown>[]) => {
+    const keys = seen.get(table) ?? new Set<string>();
+    seen.set(table, keys);
+    const fresh: Record<string, unknown>[] = [];
+    for (const r of rows) { const k = "id" in r ? String(r.id) : JSON.stringify(r); if (!keys.has(k)) { keys.add(k); fresh.push(r); } }
+    (dump[table] ??= []).push(...fresh);
+    return fresh;
+  };
+  const first = await q<Record<string, unknown>>("SELECT * FROM projects WHERE id = $1", [pid]);
+  add("projects", first);
+  const queue: [string, number[]][] = [["projects", [pid]]];
+  while (queue.length) {
+    const [table, ids] = queue.shift()!;
+    const fks = await q<{ child: string; col: string }>(
+      `SELECT c.conrelid::regclass::text AS child, a.attname AS col FROM pg_constraint c
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+        WHERE c.contype = 'f' AND c.confrelid = $1::regclass AND c.confdeltype = 'c' AND array_length(c.conkey, 1) = 1`, [table]);
+    for (const fk of fks) {
+      const rows = await q<Record<string, unknown>>(`SELECT * FROM ${fk.child} WHERE ${fk.col} = ANY($1::int[])`, [ids]);
+      const fresh = add(fk.child, rows);
+      const newIds = fresh.filter((r) => typeof r.id === "number").map((r) => r.id as number);
+      if (newIds.length) queue.push([fk.child, newIds]);
+    }
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const slug = name.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "project";
+  const folder = `${slug}-project${pid}-${stamp}`;
+  const dir = path.join(dataDir(), "project-backups", folder);
+  fs.mkdirSync(path.join(dir, "files"), { recursive: true });
+  const dataFile = path.join(dir, "data.json");
+  fs.writeFileSync(dataFile, JSON.stringify({ project_id: pid, saved_at: new Date().toISOString(), tables: dump }, null, 1));
+  for (const f of (dump.files ?? [])) {
+    const stored = String(f.stored_name ?? "");
+    if (stored && fs.existsSync(path.join(filesDir(), stored))) fs.copyFileSync(path.join(filesDir(), stored), path.join(dir, "files", stored));
+  }
+  if (!fs.existsSync(dataFile) || fs.statSync(dataFile).size === 0) throw new Error("The backup file was not written");
+  return folder;
+}
+
 export async function deleteProject(fd: FormData) {
   const { t } = await getT();
   const pid = id(fd, "project_id")!;
-  await projectAction(pid, "admin");
+  const { u } = await projectAction(pid, "admin");
   const p = await q1<{ name: string }>("SELECT name FROM projects WHERE id = $1", [pid]);
-  if (!p || s(fd, "confirm") !== p.name) fail(`/projects/${pid}/settings`, t("Type the project name exactly to confirm deleting it"));
+  const back = (msg: string) => fail(fd.get("from") === "home" ? `/?delete=${pid}` : `/projects/${pid}/settings`, msg);
+  if (!p || (s(fd, "confirm") ?? "").trim().toLowerCase() !== p.name.trim().toLowerCase()) back(t("Type the project name exactly to confirm deleting it"));
+  let backup: string;
+  try { backup = await snapshotProject(pid, p!.name); } catch { back(t("Nothing was deleted: the backup copy could not be saved.")); }
   const files = await q<{ stored_name: string }>("SELECT stored_name FROM files WHERE project_id = $1", [pid]);
   await q("DELETE FROM projects WHERE id = $1", [pid]);
   for (const f of files) { try { fs.unlinkSync(path.join(filesDir(), f.stored_name)); } catch {} }
-  redirect("/");
+  console.log(`Project ${pid} (${p!.name}) deleted by user ${u.uid}; backup ${backup!}`);
+  redirect(`/?deleted=${encodeURIComponent(p!.name)}`);
 }
