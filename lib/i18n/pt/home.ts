@@ -190,4 +190,10 @@ export const PT_HOME: Record<string, string> = {
   "1 new message": "1 mensagem nova",
   "1 task for you": "1 tarefa para si",
   "1 meeting action for you": "1 ação de reunião para si",
+  "1 RFI for you": "1 pedido de informação para si",
+  "{n} RFIs for you": "{n} pedidos de informação para si",
+  "1 submittal for you": "1 submissão para si",
+  "{n} submittals for you": "{n} submissões para si",
+  "1 change to decide": "1 alteração para decidir",
+  "{n} changes to decide": "{n} alterações para decidir",
 };

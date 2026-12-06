@@ -2,14 +2,15 @@ import "server-only";
 import { q } from "./db";
 import type { User } from "./auth";
 
-export type Alerts = { messages: number; tasks: number; meetings: number };
-export const SECTIONS = ["messages", "tasks", "meetings"] as const;
-export const alertTotal = (a: Alerts) => a.messages + a.tasks + a.meetings;
-const none = (): Alerts => ({ messages: 0, tasks: 0, meetings: 0 });
+export type Alerts = { messages: number; tasks: number; meetings: number; rfis: number; submittals: number; changes: number };
+export const SECTIONS = ["messages", "tasks", "meetings", "rfis", "submittals", "changes"] as const;
+export const alertTotal = (a: Alerts) => a.messages + a.tasks + a.meetings + a.rfis + a.submittals + a.changes;
+const none = (): Alerts => ({ messages: 0, tasks: 0, meetings: 0, rfis: 0, submittals: 0, changes: 0 });
 
 /**
  * What is new for a person in each project since they last opened the section:
- * messages from other people, open tasks given to them, and open meeting actions given to them.
+ * messages from other people, open tasks, meeting actions, RFIs and submittals waiting on them (the ball is in their court),
+ * and changes waiting for a decision (for the people who approve: the owner and the project's admins).
  * The first time a section is looked at it counts from now, so a new person does not start with a pile of alerts.
  */
 export async function alertsFor(u: User, projectIds: number[]): Promise<Map<number, Alerts>> {
@@ -31,6 +32,19 @@ export async function alertsFor(u: User, projectIds: number[]): Promise<Map<numb
     `SELECT COALESCE(m.project_id, i.project_id) AS pid, count(*)::int AS n FROM meeting_items i JOIN meetings m ON m.id = i.meeting_id
        JOIN section_seen s ON s.user_id = $1 AND s.project_id = COALESCE(m.project_id, i.project_id) AND s.section = 'meetings'
       WHERE COALESCE(m.project_id, i.project_id) = ANY($2) AND i.assignee_id = $1 AND i.status <> 'closed' AND i.carried_from IS NULL AND i.created_at > s.seen_at GROUP BY 1`, [u.uid, projectIds]), "meetings");
+  add(await q<{ pid: number; n: number }>(
+    `SELECT r.project_id AS pid, count(*)::int AS n FROM rfis r
+       JOIN section_seen s ON s.user_id = $1 AND s.project_id = r.project_id AND s.section = 'rfis'
+      WHERE r.project_id = ANY($2) AND r.ball_in_court = $1 AND r.status = 'open' AND r.updated_at > s.seen_at GROUP BY 1`, [u.uid, projectIds]), "rfis");
+  add(await q<{ pid: number; n: number }>(
+    `SELECT r.project_id AS pid, count(*)::int AS n FROM submittals r
+       JOIN section_seen s ON s.user_id = $1 AND s.project_id = r.project_id AND s.section = 'submittals'
+      WHERE r.project_id = ANY($2) AND r.ball_in_court = $1 AND r.status IN ('open','in_review','revise') AND r.updated_at > s.seen_at GROUP BY 1`, [u.uid, projectIds]), "submittals");
+  add(await q<{ pid: number; n: number }>(
+    `SELECT c.project_id AS pid, count(*)::int AS n FROM changes c
+       JOIN section_seen s ON s.user_id = $1 AND s.project_id = c.project_id AND s.section = 'changes'
+      WHERE c.project_id = ANY($2) AND c.status = 'pending' AND c.created_by IS DISTINCT FROM $1 AND c.updated_at > s.seen_at
+        AND ($3 = 'ADMIN' OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = c.project_id AND m.user_id = $1 AND m.role = 'admin')) GROUP BY 1`, [u.uid, projectIds, u.role]), "changes");
   return out;
 }
 

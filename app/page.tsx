@@ -77,7 +77,7 @@ function ProjectCard({ p, t, alerts }: { alerts?: Alerts; p: { id: number; name:
       <div className="banner">{p.name}</div>
       <div className="body">
         {alerts && alertTotal(alerts) > 0 && (
-          <div className="alerts">{[alerts.messages > 0 && (alerts.messages === 1 ? t("1 new message") : t("{n} new messages", { n: alerts.messages })), alerts.tasks > 0 && (alerts.tasks === 1 ? t("1 task for you") : t("{n} tasks for you", { n: alerts.tasks })), alerts.meetings > 0 && (alerts.meetings === 1 ? t("1 meeting action for you") : t("{n} meeting actions for you", { n: alerts.meetings }))].filter(Boolean).join(" · ")}</div>
+          <div className="alerts">{[alerts.messages > 0 && (alerts.messages === 1 ? t("1 new message") : t("{n} new messages", { n: alerts.messages })), alerts.tasks > 0 && (alerts.tasks === 1 ? t("1 task for you") : t("{n} tasks for you", { n: alerts.tasks })), alerts.meetings > 0 && (alerts.meetings === 1 ? t("1 meeting action for you") : t("{n} meeting actions for you", { n: alerts.meetings })), alerts.rfis > 0 && (alerts.rfis === 1 ? t("1 RFI for you") : t("{n} RFIs for you", { n: alerts.rfis })), alerts.submittals > 0 && (alerts.submittals === 1 ? t("1 submittal for you") : t("{n} submittals for you", { n: alerts.submittals })), alerts.changes > 0 && (alerts.changes === 1 ? t("1 change to decide") : t("{n} changes to decide", { n: alerts.changes }))].filter(Boolean).join(" · ")}</div>
         )}
         <div className="muted small">{[p.code, p.address].filter(Boolean).join(" · ") || t("No address yet")}</div>
         <div className="stats">

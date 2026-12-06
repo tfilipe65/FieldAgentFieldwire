@@ -113,6 +113,7 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
     ...(loose.length ? [{ project_id: 0, name: "", notes: null as string | null, prev_notes: null as string | null, items: loose }] : []),
   ];
 
+  const Box = pid ? "div" : "details";
   return (
     <>
       <div className="page-head">
@@ -222,8 +223,9 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
               )}
             </div>
 
-            <div className="card">
-              <h2>{t("Meeting details")}</h2>
+            {/* production meetings: the details (title, date, status) are tucked away, the minutes go in the project sections above */}
+            <Box className={pid ? "card" : "card edit"}>
+              {pid ? <h2>{t("Meeting details")}</h2> : <summary>{t("Meeting details")}</summary>}
               {canEdit ? (
                 <form action={saveMeeting} className="stack">
                   <Hidden values={{ project_id: pid, id: m.id }} />
@@ -235,12 +237,12 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                     <label className="f"><span>{t("Start")}</span><input type="time" name="start_time" defaultValue={m.start_time ?? ""} /></label>
                     <label className="f"><span>{t("End")}</span><input type="time" name="end_time" defaultValue={m.end_time ?? ""} /></label>
                     <label className="f"><span>{t("Location")}</span><input name="location" defaultValue={m.location ?? ""} /></label>
-                    <label className="f wide"><span>{t("Notes for the whole meeting (optional)")}</span><textarea name="notes" rows={4} defaultValue={m.notes ?? ""} /></label>
+                    {pid ? <label className="f wide"><span>{t("Notes for the whole meeting (optional)")}</span><textarea name="notes" rows={4} defaultValue={m.notes ?? ""} /></label> : <input type="hidden" name="notes" value={m.notes ?? ""} />}
                   </div>
                   <div><button>{t("Save meeting")}</button></div>
                 </form>
               ) : <div style={{ whiteSpace: "pre-wrap" }}>{m.notes || <span className="muted">{t("No notes.")}</span>}</div>}
-            </div>
+            </Box>
           </div>
 
           <div className="stack">
