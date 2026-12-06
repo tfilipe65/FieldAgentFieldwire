@@ -183,4 +183,11 @@ export const PT_HOME: Record<string, string> = {
   "removed from the team": "removeu da equipa",
   "added photos": "adicionou fotografias",
   "added files": "adicionou ficheiros",
+  "New since you last looked": "Novidades desde a última vez que viu",
+  "{n} new messages": "{n} mensagens novas",
+  "{n} tasks for you": "{n} tarefas para si",
+  "{n} meeting actions for you": "{n} ações de reunião para si",
+  "1 new message": "1 mensagem nova",
+  "1 task for you": "1 tarefa para si",
+  "1 meeting action for you": "1 ação de reunião para si",
 };

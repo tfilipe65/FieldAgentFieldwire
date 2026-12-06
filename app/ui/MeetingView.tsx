@@ -116,7 +116,7 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
   return (
     <>
       <div className="page-head">
-        <Link href={base} className="muted">‹ {t("Meetings")}</Link>
+        <Link href={base} className="muted">‹ {pid ? t("Meetings") : t("Production meetings")}</Link>
         <h1><span className="muted">#{m.series_no ?? m.number}</span> {m.title}</h1>
         <OptBadge list={MEETING_STATUSES} k={m.status} />
         <span className="muted">{dmy(m.meeting_date)}{m.start_time && ` · ${m.start_time}${m.end_time ? `–${m.end_time}` : ""}`}{m.location && ` · ${m.location}`}</span>
@@ -152,7 +152,7 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                 </>
               ) : (
                 <>
-                  {sections.length === 0 && <div className="muted">{t("No projects on this meeting yet. Add the first one below.")}</div>}
+                  {sections.length === 0 && <div className="callout" style={{ background: "#f3f7fc", border: "1px solid #cfe0f3", borderRadius: 6, padding: "10px 12px", marginBottom: 10 }}>{t("Start by adding the projects you will discuss: choose one below and press “Add project to the meeting”. Each project then gets its own minutes box and its own actions, and every action has a status menu (Open, In progress, On hold, Closed).")}</div>}
                   {sections.map((s) => (
                     <div key={s.project_id} id={`p${s.project_id}`} className="mgroup">
                       <div className="mgroup-head spread">
@@ -191,6 +191,13 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                       <button className="ghost">{t("Add project to the meeting")}</button>
                     </form>
                   )}
+                  {canEdit && (
+                    <form action={addMinuteItem} className="row" style={{ marginTop: 10 }}>
+                      <Hidden values={{ id: m.id }} />
+                      <input name="topic" placeholder={t("Add a general action (not for one project)")} style={{ flex: 1, minWidth: 220 }} />
+                      {assignee()}<input type="date" name="due_date" /><button className="ghost">{t("Add")}</button>
+                    </form>
+                  )}
                 </>
               )}
               {canEdit && pid && (
@@ -216,7 +223,7 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
             </div>
 
             <div className="card">
-              <h2>{t("General notes")}</h2>
+              <h2>{t("Meeting details")}</h2>
               {canEdit ? (
                 <form action={saveMeeting} className="stack">
                   <Hidden values={{ project_id: pid, id: m.id }} />
@@ -228,7 +235,7 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
                     <label className="f"><span>{t("Start")}</span><input type="time" name="start_time" defaultValue={m.start_time ?? ""} /></label>
                     <label className="f"><span>{t("End")}</span><input type="time" name="end_time" defaultValue={m.end_time ?? ""} /></label>
                     <label className="f"><span>{t("Location")}</span><input name="location" defaultValue={m.location ?? ""} /></label>
-                    <label className="f wide"><span>{t("Minutes / summary")}</span><textarea name="notes" rows={4} defaultValue={m.notes ?? ""} /></label>
+                    <label className="f wide"><span>{t("Notes for the whole meeting (optional)")}</span><textarea name="notes" rows={4} defaultValue={m.notes ?? ""} /></label>
                   </div>
                   <div><button>{t("Save meeting")}</button></div>
                 </form>
@@ -277,11 +284,11 @@ export async function MeetingView({ pid, canEdit, meetingId, sp }: { pid: number
             </div>
             {canEdit && pid && (
               <details className="card edit">
-                <summary>{t("Move to company meetings")}</summary>
+                <summary>{t("Move to production meetings")}</summary>
                 <form action={moveToCompany} className="stack" style={{ marginTop: 8 }}><Hidden values={{ project_id: pid, id: m.id }} />
-                  <div className="muted small">{t("Moves every meeting of this type out of the project and into the company's meetings, with their items.")}</div>
+                  <div className="muted small">{t("Moves every meeting of this type out of the project and into the production meetings, with their items.")}</div>
                   <label className="row" style={{ gap: 6, alignItems: "flex-start" }}><input type="checkbox" name="items_are_projects" /> <span>{t("The items are projects: each item becomes a project on the meeting (a project that does not exist yet is created) and its notes become that project's minutes")}</span></label>
-                  <div><ConfirmButton message={t("Move these meetings to the company meetings?")}>{t("Move")}</ConfirmButton></div>
+                  <div><ConfirmButton message={t("Move these meetings to the production meetings?")}>{t("Move")}</ConfirmButton></div>
                 </form>
               </details>
             )}

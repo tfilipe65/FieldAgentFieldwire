@@ -31,6 +31,9 @@ export async function createMeeting(fd: FormData) {
       `INSERT INTO meetings (project_id, number, title, series, meeting_date, start_time, end_time, location, created_by, series_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, ${SERIES_NO("$4")}) RETURNING id`,
       [pid, num, title, s(fd, "series"), date, s(fd, "start_time"), s(fd, "end_time"), s(fd, "location"), u.uid])).rows[0].id;
     await loadOpenItems(c, m); // every item of earlier meetings of this type that is not closed yet
+    // a company meeting started from a project's page has that project on its agenda
+    const ap = id(fd, "agenda_project");
+    if (!pid && ap) await c.query("INSERT INTO meeting_project_notes (meeting_id, project_id) SELECT $1, id FROM projects WHERE id = $2 ON CONFLICT DO NOTHING", [m, ap]);
     // invite the whole project team by default; names can be removed on the meeting page
     if (fd.get("invite_team")) {
       await c.query(
@@ -129,7 +132,7 @@ export async function moveToCompany(fd: FormData) {
   const { t } = await getT();
   const mid = id(fd, "id")!;
   const { pid, u } = await meetingScope(fd);
-  if (!pid) fail(here(null, mid), t("This meeting already is a company meeting"));
+  if (!pid) fail(here(null, mid), t("This meeting already is a production meeting"));
   await ownsMeeting(pid, mid);
   const asProjects = !!fd.get("items_are_projects");
   if (asProjects && u.role !== "ADMIN") fail(here(pid, mid), t("Only the account owner can create projects"));

@@ -31,7 +31,7 @@ const ITEMS = [
   { path: "/settings", label: "Settings", icon: "settings", admin: true },
 ] as const;
 
-export function SideNav({ base, isAdmin }: { base: string; isAdmin: boolean }) {
+export function SideNav({ base, isAdmin, alerts }: { base: string; isAdmin: boolean; alerts: Record<string, number> }) {
   const pathname = usePathname();
   const { t } = useT();
   return (
@@ -45,7 +45,7 @@ export function SideNav({ base, isAdmin }: { base: string; isAdmin: boolean }) {
         const href = base + it.path;
         const on = it.path === "" ? pathname === base : pathname.startsWith(href);
         return (
-          <Link key={it.label} href={href} className={on ? "on" : ""}><Icon name={it.icon} /><span>{t(it.label)}</span></Link>
+          <Link key={it.label} href={href} className={on ? "on" : ""}><Icon name={it.icon} /><span>{t(it.label)}</span>{(alerts[it.path.slice(1)] ?? 0) > 0 && <b className="nbadge">{alerts[it.path.slice(1)]}</b>}</Link>
         );
       })}
     </nav>

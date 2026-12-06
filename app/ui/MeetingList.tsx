@@ -47,7 +47,7 @@ export async function MeetingList({ pid, canEdit, sp }: { pid: number | null; ca
   return (
     <>
       <div className="page-head">
-        <h1>{t("Meetings")}</h1><span className="muted">{t("{n} shown", { n: rows.length })} · {openTotal === 1 ? t("1 open item") : t("{n} open items", { n: openTotal })}</span>
+        <h1>{pid ? t("Meetings") : t("Production meetings")}</h1><span className="muted">{t("{n} shown", { n: rows.length })} · {openTotal === 1 ? t("1 open item") : t("{n} open items", { n: openTotal })}</span>
         <div className="tabs">
           {[["all", t("All")], ["upcoming", t("Upcoming")], ["past", t("Past")]].map(([k, l]) => <Link key={k} href={href(base, sp, { view: k === "all" ? null : k })} className={view === k ? "on" : ""}>{l}</Link>)}
         </div>
@@ -112,8 +112,9 @@ export async function MeetingList({ pid, canEdit, sp }: { pid: number | null; ca
       {canEdit && sp.new === "1" && (
         <div className="modal-bg">
           <form action={createMeeting} className="modal narrow">
-            <Hidden values={{ project_id: pid }} />
+            <Hidden values={{ project_id: pid, agenda_project: sel || null }} />
             <h2>{t("New meeting")}</h2>
+            {sel > 0 && <div className="muted small">{t("{name} will be on this meeting.", { name: selName ?? "" })}</div>}
             <div className="stack">
               <label className="f"><span>{t("Title")}</span><input name="title" required autoFocus placeholder={t("Site meeting 12")} /></label>
               <label className="f"><span>{t("Type")}</span>
