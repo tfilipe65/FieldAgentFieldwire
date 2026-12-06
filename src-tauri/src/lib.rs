@@ -44,6 +44,31 @@ fn colour_title_bar(window: &tauri::WebviewWindow) {
   // (a transparent one is drawn black); the taskbar and the program file keep the real icon
   let plain: Vec<u8> = (0..16 * 16).flat_map(|_| [0x14u8, 0x26, 0x3a, 0xff]).collect();
   let _ = window.set_icon(tauri::image::Image::new_owned(plain, 16, 16));
+  big_icon(hwnd);
+}
+
+/// The large icon (taskbar, Alt+Tab). Only the small one was ever set, so Windows showed its stock program icon there.
+#[cfg(windows)]
+fn big_icon(hwnd: windows::Win32::Foundation::HWND) {
+  use windows::Win32::{
+    Foundation::{LPARAM, WPARAM},
+    Graphics::Gdi::{CreateBitmap, DeleteObject},
+    UI::WindowsAndMessaging::{CreateIconIndirect, ICON_BIG, ICONINFO, SendMessageW, WM_SETICON},
+  };
+  let Ok(img) = tauri::image::Image::from_bytes(include_bytes!("../icons/128x128@2x.png")) else { return };
+  let (w, h) = (img.width() as i32, img.height() as i32);
+  // RGBA -> the BGRA order Windows wants
+  let bgra: Vec<u8> = img.rgba().chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect();
+  unsafe {
+    let colour = CreateBitmap(w, h, 1, 32, Some(bgra.as_ptr() as *const _));
+    let mask = CreateBitmap(w, h, 1, 1, None);
+    let info = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: mask, hbmColor: colour };
+    if let Ok(icon) = CreateIconIndirect(&info) {
+      SendMessageW(hwnd, WM_SETICON, Some(WPARAM(ICON_BIG as usize)), Some(LPARAM(icon.0 as isize)));
+    }
+    let _ = DeleteObject(colour.into());
+    let _ = DeleteObject(mask.into());
+  }
 }
 
 struct Server(Mutex<Option<Child>>);
