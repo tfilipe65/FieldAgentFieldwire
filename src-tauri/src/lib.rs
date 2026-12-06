@@ -54,7 +54,13 @@ fn plain(p: PathBuf) -> PathBuf {
   PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s))
 }
 
+// The Offsider Estimator sends budgets to this port, so it is always tried first; another free one is used if something else has it.
+const HOME_PORT: u16 = 47890;
+
 fn free_port() -> u16 {
+  if TcpListener::bind(("127.0.0.1", HOME_PORT)).is_ok() {
+    return HOME_PORT;
+  }
   TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map(|a| a.port()).expect("no free local port")
 }
 

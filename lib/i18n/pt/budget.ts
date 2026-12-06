@@ -94,4 +94,23 @@ export const PT_BUDGET: Record<string, string> = {
   "No budget lines were found in the file.": "Não foram encontradas linhas de orçamento no ficheiro.",
   "This file type is not supported. Save it as Excel (.xlsx) or CSV.": "Este tipo de ficheiro não é suportado. Guarde-o como Excel (.xlsx) ou CSV.",
   "The file could not be read.": "Não foi possível ler o ficheiro.",
+  // budgets sent by the Offsider Estimator
+  "Sent by the Offsider Estimator": "Enviado pelo Offsider Estimator",
+  "Estimate": "Estimativa",
+  "{n} lines": "{n} linhas",
+  "Use this budget": "Usar este orçamento",
+  "The Offsider Estimator has sent a budget.": "O Offsider Estimator enviou um orçamento.",
+  "The Offsider Estimator has sent {n} budgets.": "O Offsider Estimator enviou {n} orçamentos.",
+  "Choose the project and import it": "Escolha o projeto e importe-o",
+  // the breakup behind a budget line
+  "Breakup: 1 item": "Detalhe: 1 artigo",
+  "Breakup: {n} items": "Detalhe: {n} artigos",
+  "What this budget line is made of": "De que é feita esta linha de orçamento",
+  "No breakup for this line. It was added by hand or imported from a spreadsheet; budgets sent by the Offsider Estimator bring their breakup.": "Esta linha não tem detalhe. Foi criada à mão ou importada de uma folha de cálculo; os orçamentos enviados pelo Offsider Estimator trazem o detalhe.",
+  "Item": "Artigo",
+  "Quantity": "Quantidade",
+  "Rate": "Preço unitário",
+  "Original budget": "Orçamento original",
+  "The lines above add up to {sum}, not to the original budget. The budget line was changed after it was imported.": "As linhas acima somam {sum}, e não o orçamento original. A linha de orçamento foi alterada depois de importada.",
+  "Cost before the Estimator's markups, net of IVA. A bold heading shows the total of the lines under it.": "Custo antes das margens do Estimator, sem IVA. Um título a negrito mostra o total das linhas abaixo dele.",
 };

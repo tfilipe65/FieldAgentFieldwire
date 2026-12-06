@@ -32,6 +32,8 @@ export default async function Budget({ params, searchParams }: { params: Promise
     tab === "history" ? q<Hist>("SELECT a.id, a.at, a.action, a.detail, u.name AS by FROM activity a LEFT JOIN users u ON u.id = a.user_id WHERE a.project_id = $1 AND a.entity = 'budget' ORDER BY a.at DESC, a.id DESC LIMIT 300", [p.id]) : Promise.resolve([] as Hist[]),
   ]);
   const m = (v: number, bold?: boolean) => <span className={v < 0 ? "neg" : undefined} style={bold ? { fontWeight: 700 } : undefined}>{eur(v, tag)}</span>;
+  const itemN = new Map((await q<{ line_id: number; n: number }>("SELECT i.line_id, count(*)::int AS n FROM budget_items i JOIN budget_lines b ON b.id = i.line_id WHERE b.project_id = $1 AND NOT i.is_group GROUP BY i.line_id", [p.id])).map((r) => [r.line_id, r.n]));
+  const inboxN = canEdit ? ((await q<{ n: number }>("SELECT count(*)::int AS n FROM budget_inbox WHERE handled_at IS NULL"))[0]?.n ?? 0) : 0;
   const editing = canEdit && sv(sp, "edit") ? rows.find((r) => r.id === Number(sv(sp, "edit"))) : undefined;
   const newKind = canEdit ? sv(sp, "new") : "";
   const t0 = today();
@@ -60,6 +62,12 @@ export default async function Budget({ params, searchParams }: { params: Promise
       </div>
       <div className="main">
         <Flash sp={sp} />
+        {canEdit && inboxN > 0 && (
+          <div className="msg" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+            <span>{inboxN === 1 ? t("The Offsider Estimator has sent a budget.") : t("The Offsider Estimator has sent {n} budgets.", { n: inboxN })}</span>
+            <Link className="btn sm" href={`${base}/import`}>{t("Choose the project and import it")}</Link>
+          </div>
+        )}
         {sv(sp, "imported") && <div className="msg ok noprint">{t("Budget imported: {n} lines added, {m} updated.", { n: imported[0] || 0, m: imported[1] || 0 })}</div>}
         <div className="tabs noprint" style={{ margin: "0 0 12px" }}>
           {tabs.map(([k, label, count]) => <Link key={k} href={k === "budget" ? base : `${base}?tab=${k}`} className={tab === k ? "on" : ""}>{label}{count ? ` (${count})` : ""}</Link>)}
@@ -76,7 +84,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
                   {rows.map((r) => (
                     <tr key={r.id}>
                       <td className="sticky c1"><b>{r.code}</b></td>
-                      <td className="sticky c2">{canEdit ? <Link href={`${base}?edit=${r.id}`}>{r.description}</Link> : r.description}{r.manual_ftc !== null && <span className="chip" style={{ marginLeft: 6 }}>{t("manual FTC")}</span>}</td>
+                      <td className="sticky c2">{canEdit ? <Link href={`${base}?edit=${r.id}`}>{r.description}</Link> : r.description}{r.manual_ftc !== null && <span className="chip" style={{ marginLeft: 6 }}>{t("manual FTC")}</span>}{itemN.has(r.id) && <Link className="chip noprint" style={{ marginLeft: 6 }} href={`${base}/${r.id}`}>{itemN.get(r.id) === 1 ? t("Breakup: 1 item") : t("Breakup: {n} items", { n: itemN.get(r.id) ?? 0 })}</Link>}</td>
                       {cols.map(([h, f, strong]) => <td key={h} className="n">{m(f(r), strong)}</td>)}
                     </tr>
                   ))}

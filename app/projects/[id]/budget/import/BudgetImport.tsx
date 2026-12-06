@@ -4,10 +4,11 @@ import { importBudget, readBudgetFile, type BudgetReadState } from "@/app/action
 import { useT } from "@/lib/i18n/client";
 
 /** Step 1: choose the file. Step 2: check the lines, then add or update them. */
-export function BudgetImport({ projectId }: { projectId: number }) {
+export function BudgetImport({ projectId, initial }: { projectId: number; initial?: { inbox: number; filename: string; rows: NonNullable<BudgetReadState>["rows"] } }) {
   const { t, tag } = useT();
   const [state, read, reading] = useActionState<BudgetReadState, FormData>(readBudgetFile, undefined);
-  const rows = state?.rows ?? [];
+  const shown = state?.rows ? state : initial;
+  const rows = shown?.rows ?? [];
   const total = rows.reduce((a, r) => a + r.amount, 0);
   const money = (n: number) => n.toLocaleString(tag, { style: "currency", currency: "EUR" });
   return (
@@ -24,10 +25,11 @@ export function BudgetImport({ projectId }: { projectId: number }) {
       {rows.length > 0 && (
         <form action={importBudget} className="card stack">
           <input type="hidden" name="project_id" value={projectId} />
-          <input type="hidden" name="filename" value={state?.filename ?? ""} />
+          <input type="hidden" name="filename" value={shown?.filename ?? ""} />
           <input type="hidden" name="rows" value={JSON.stringify(rows)} />
+          {!state?.rows && initial && <input type="hidden" name="inbox" value={initial.inbox} />}
           <h2>{t("2. Check the lines")}</h2>
-          <div className="muted small">{t("{file}: {n} lines, {total} in all.", { file: state?.filename ?? "", n: rows.length, total: money(total) })}</div>
+          <div className="muted small">{t("{file}: {n} lines, {total} in all.", { file: shown?.filename ?? "", n: rows.length, total: money(total) })}</div>
           <div style={{ maxHeight: 420, overflow: "auto" }}>
             <table className="t">
               <thead><tr><th></th><th>{t("Budget code")}</th><th>{t("Description")}</th><th className="n">{t("Original budget (€)")}</th><th></th></tr></thead>

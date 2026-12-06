@@ -2,11 +2,21 @@ import Link from "next/link";
 import { projectPage } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
 import { BudgetImport } from "./BudgetImport";
+import { q } from "@/lib/db";
+import { dt } from "@/lib/fmt";
+import { sv, type SP } from "@/app/ui/bits";
 
-export default async function ImportBudget({ params }: { params: Promise<{ id: string }> }) {
+type Wait = { id: number; job_no: string | null; job_name: string | null; rows: { code: string; description: string; amount: number; items?: unknown[] }[]; received_at: string };
+
+export default async function ImportBudget({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const { p, canEdit } = await projectPage(id);
   const { t } = await getT();
+  const waiting = canEdit ? await q<Wait>("SELECT id, job_no, job_name, rows, received_at FROM budget_inbox WHERE handled_at IS NULL ORDER BY received_at DESC LIMIT 10") : [];
+  const pick = waiting.find((w) => String(w.id) === sv(sp, "inbox"));
+  const have = new Set((await q<{ code: string }>("SELECT lower(code) AS code FROM budget_lines WHERE project_id = $1", [p.id])).map((r) => r.code));
+  const initial = pick ? { inbox: pick.id, filename: `Offsider: ${[pick.job_no, pick.job_name].filter(Boolean).join(" ")}`, rows: pick.rows.map((r) => ({ code: r.code, description: r.description, amount: r.amount, exists: have.has(r.code.toLowerCase()) })) } : undefined;
   return (
     <>
       <div className="page-head">
@@ -16,7 +26,20 @@ export default async function ImportBudget({ params }: { params: Promise<{ id: s
       <div className="main">
         {!canEdit ? <div className="empty">{t("You can view this project but not change it.")}</div> : (
           <div className="split">
-            <BudgetImport projectId={p.id} />
+            <div className="stack">
+              {waiting.length > 0 && (
+                <div className="card stack">
+                  <h2>{t("Sent by the Offsider Estimator")}</h2>
+                  {waiting.map((w) => (
+                    <div key={w.id} className="spread">
+                      <span><b>{[w.job_no, w.job_name].filter(Boolean).join(" ") || t("Estimate")}</b> <span className="muted small">· {t("{n} lines", { n: w.rows.length })} · {dt(w.received_at)}</span></span>
+                      <Link className={`btn sm${pick?.id === w.id ? "" : " ghost"}`} href={`/projects/${p.id}/budget/import?inbox=${w.id}`}>{t("Use this budget")}</Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <BudgetImport projectId={p.id} initial={initial} />
+            </div>
             <div className="stack">
               <div className="card">
                 <h2>{t("Where the original budget comes from")}</h2>

@@ -192,6 +192,13 @@ export async function importBudget(fd: FormData) {
   try { rows = JSON.parse(String(fd.get("rows") ?? "[]")); } catch { rows = []; }
   const chosen = new Set(fd.getAll("pick").map(Number));
   let added = 0, updated = 0;
+  // a budget sent by the Offsider Estimator brings its breakup; it is read from the inbox here, not from the form
+  type Item = { code: string; description: string; unit: string; qty: number | null; rate: number | null; amount: number; group: boolean; level: number };
+  const breakup = new Map<string, Item[]>();
+  if (id(fd, "inbox")) {
+    const box = await q1<{ rows: { code: string; items?: Item[] }[] }>("SELECT rows FROM budget_inbox WHERE id = $1", [id(fd, "inbox")]);
+    for (const r of box?.rows ?? []) if (r.items?.length) breakup.set(String(r.code ?? "").trim().toLowerCase(), r.items);
+  }
   await tx(async (c) => {
     let sort = (await c.query<{ n: number }>("SELECT COALESCE(MAX(sort_order),0) AS n FROM budget_lines WHERE project_id = $1", [pid])).rows[0].n;
     for (let i = 0; i < Math.min(rows.length, 1500); i++) {
@@ -199,12 +206,26 @@ export async function importBudget(fd: FormData) {
       const r = rows[i], code = String(r.code ?? "").trim().slice(0, 40), amount = Number(r.amount);
       if (!code || !Number.isFinite(amount)) continue;
       const hit = await c.query<{ id: number }>("UPDATE budget_lines SET original_amount = $3, description = $4, source = 'import' WHERE project_id = $1 AND lower(code) = lower($2) RETURNING id", [pid, code, amount, String(r.description ?? "").trim().slice(0, 200) || code]);
-      if (hit.rows.length) { updated++; continue; }
-      sort += 10;
-      await c.query("INSERT INTO budget_lines (project_id, code, description, original_amount, source, sort_order) VALUES ($1,$2,$3,$4,'import',$5)", [pid, code, String(r.description ?? "").trim().slice(0, 200) || code, amount, sort]);
-      added++;
+      let lineId: number;
+      if (hit.rows.length) { updated++; lineId = hit.rows[0].id; }
+      else {
+        sort += 10;
+        lineId = (await c.query<{ id: number }>("INSERT INTO budget_lines (project_id, code, description, original_amount, source, sort_order) VALUES ($1,$2,$3,$4,'import',$5) RETURNING id", [pid, code, String(r.description ?? "").trim().slice(0, 200) || code, amount, sort])).rows[0].id;
+        added++;
+      }
+      const items = breakup.get(code.toLowerCase());
+      if (items) {
+        // the new estimate replaces the breakup the line had
+        await c.query("DELETE FROM budget_items WHERE line_id = $1", [lineId]);
+        for (let k = 0; k < items.length; k++) {
+          const it = items[k];
+          await c.query("INSERT INTO budget_items (line_id, sort_order, code, description, unit, qty, rate, amount, is_group, level) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+            [lineId, k, it.code ?? "", it.description ?? "", it.unit ?? "", it.qty, it.rate, Number(it.amount) || 0, it.group === true, it.level === 1 ? 1 : 0]);
+        }
+      }
     }
   });
+  if (id(fd, "inbox")) await q("UPDATE budget_inbox SET handled_at = now() WHERE id = $1", [id(fd, "inbox")]);
   await logActivity(pid, "budget", null, u.uid, "imported budget", `${added} + ${updated}${s(fd, "filename") ? ` · ${s(fd, "filename")}` : ""}`);
   redirect(`${base(pid)}?imported=${added}-${updated}`);
 }

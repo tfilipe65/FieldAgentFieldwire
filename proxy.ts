@@ -6,7 +6,7 @@ import { BRAND } from "@/lib/brand";
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   // the login page and the logo it shows (also the browser tab icon) are open to everyone
-  if (pathname === "/login" || pathname === "/logo.png" || pathname === "/icon.png" || pathname.startsWith("/_preview/")) return NextResponse.next();
+  if (pathname === "/login" || pathname.startsWith("/api/offsider/") || pathname === "/logo.png" || pathname === "/icon.png" || pathname.startsWith("/_preview/")) return NextResponse.next();
   const token = req.cookies.get(BRAND.cookie)?.value;
   let ok = false;
   if (token) {
