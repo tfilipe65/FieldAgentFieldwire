@@ -122,7 +122,7 @@ export const PT_HOME: Record<string, string> = {
   "Upload files": "Carregar ficheiros",
   "Folder (optional)": "Pasta (opcional)",
   "Upload": "Carregar",
-  "Up to 25 MB per file": "Até 25 MB por ficheiro",
+  "Up to {mb} MB per file": "Até {mb} MB por ficheiro",
   "All files": "Todos os ficheiros",
   "No files yet. Upload specs, contracts, PDFs, anything the team needs on hand.": "Ainda não há ficheiros. Carregue especificações, contratos, PDF, tudo o que a equipa precisa à mão.",
   "Folder": "Pasta",
@@ -177,7 +177,9 @@ export const PT_HOME: Record<string, string> = {
   "New password must be at least 6 characters": "A nova palavra-passe deve ter pelo menos 6 caracteres",
   // actions: files
   "Choose at least one file": "Escolha pelo menos um ficheiro",
-  "{name} is over the 25 MB limit": "{name} excede o limite de 25 MB",
+  "{name} is over the {mb} MB limit": "{name} excede o limite de {mb} MB",
+  "{name} could not be saved to file storage. Nothing was uploaded: try again, or tell the administrator.": "{name} não pôde ser guardado no armazenamento de ficheiros. Nada foi carregado: tente novamente ou avise o administrador.",
+  "File storage is not reachable. Try again in a moment, or tell the administrator.": "O armazenamento de ficheiros não está acessível. Tente novamente daqui a pouco ou avise o administrador.",
   "A file needs a name": "O ficheiro precisa de um nome",
 
   // activity actions stored by logActivity (shown in Recent activity through t(action))

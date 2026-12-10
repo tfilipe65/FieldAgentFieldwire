@@ -1,8 +1,6 @@
 import "server-only";
-import fs from "fs";
-import path from "path";
 import { q, type Tx } from "./db";
-import { filesDir } from "./data-dir";
+import { removeFile } from "./storage";
 import { logActivity } from "./activity";
 
 export type RecordType = "rfi" | "submittal" | "change" | "safety" | "trade";
@@ -37,12 +35,12 @@ export async function recordFiles(type: RecordType, recordId: number) {
      WHERE f.record_type = $1 AND f.record_id = $2 ORDER BY f.uploaded_at, f.id`, [type, recordId]);
 }
 
-/** Removes a record's files from disk and the database, and its comment thread. Call before deleting the record. */
+/** Removes a record's files from storage and the database, and its comment thread. Call before deleting the record. */
 export async function purgeRecordData(type: RecordType, recordId: number) {
   const files = await q<{ stored_name: string }>("SELECT stored_name FROM files WHERE record_type = $1 AND record_id = $2", [type, recordId]);
   await q("DELETE FROM files WHERE record_type = $1 AND record_id = $2", [type, recordId]);
   await q("DELETE FROM record_notes WHERE record_type = $1 AND record_id = $2", [type, recordId]);
-  for (const f of files) { try { fs.unlinkSync(path.join(filesDir(), f.stored_name)); } catch {} }
+  for (const f of files) await removeFile(f.stored_name);
 }
 
 export { logActivity };

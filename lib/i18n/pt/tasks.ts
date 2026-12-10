@@ -108,7 +108,7 @@ export const PT_TASKS: Record<string, string> = {
   "Write a message": "Escrever uma mensagem",
   "Send": "Enviar",
   "Upload": "Carregar",
-  "Up to 25 MB per file": "Até 25 MB por ficheiro",
+  "Up to {mb} MB per file": "Até {mb} MB por ficheiro",
   "No photos or files yet.": "Ainda sem fotografias nem ficheiros.",
   "Related tasks": "Tarefas relacionadas",
   "Nothing related yet.": "Ainda sem tarefas relacionadas.",
@@ -157,6 +157,6 @@ export const PT_TASKS: Record<string, string> = {
   "Pin is outside the sheet": "O marcador está fora da folha",
   "No task with that number in this project": "Não existe nenhuma tarefa com esse número neste projeto",
   "Choose at least one file": "Escolha pelo menos um ficheiro",
-  "{name} is over the 25 MB limit": "{name} excede o limite de 25 MB",
+  "{name} is over the {mb} MB limit": "{name} excede o limite de {mb} MB",
   "A milestone needs a name and a date": "Um marco precisa de um nome e de uma data",
 };

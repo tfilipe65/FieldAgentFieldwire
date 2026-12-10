@@ -1,287 +1,263 @@
-# SiteAgent → agent.algarvebuilders.net — everything Filipe needs
+# SiteAgent → agent.algarvebuilders.net — everything Filipe needs (v2, 10/12/2026)
 
-SiteAgent is a Next.js web app with an **embedded database (PGlite)**. There is no Postgres server to install: the database is a
-folder of files that the app opens itself. That one fact drives most of the notes below.
+This answers Filipe's request of 10/12/2026 ("Siteagent – pedido ao Tony"). Setup follows his conventions: no Docker, a
+**systemd** service behind the **Apache** proxy, a private data folder (chmod 700), its own port, uploaded files in
+**Azure Blob Storage**, the database on the server.
 
-- **Target address:** https://agent.algarvebuilders.net
-- **Source:** https://github.com/tfilipe65/FieldAgentFieldwire (branch `master`), or a `git archive` tarball from Tony
-- **Current version:** see `package.json` (`version`); migrations 001–015 in `db/migrations/`
-- **Contact for the data and the secret:** Tony
+SiteAgent is a Next.js web app with an **embedded database (PGlite)**: no Postgres server to install, the database is a
+folder of files the app opens itself. That drives several notes below.
 
----
-
-## 1. Summary (the 30-second version)
-
-1. DNS: `agent.algarvebuilders.net` → the office server; TLS certificate for it.
-2. Node 22+ (Tony builds on 24.23), `npm ci && npm run build`, run **one** process: `npm run start` (port 3350) under PM2.
-3. Reverse proxy `agent.algarvebuilders.net` → `127.0.0.1:3350`, **upload limit ≥ 50 MB**, forward `X-Forwarded-Proto`.
-4. Environment: `NODE_ENV=production`, `AUTH_SECRET=<long random string or Tony's value>`, `SITEAGENT_DATA_DIR=/home/algbuild/siteagent-data`.
-5. Copy Tony's data folder into `SITEAGENT_DATA_DIR` **while the app is stopped**, then start.
-6. Nightly backup of the data folder (see §9).
+- **Address:** https://agent.algarvebuilders.net
+- **Source:** https://github.com/tfilipe65/FieldAgentFieldwire (branch `master`) — also supplied as `siteagent-source.tar.gz`
+- **Needs:** Node.js 22 LTS or newer (built and tested on 24; Next.js 16 needs ≥ 20.9), npm. Nothing else.
 
 ---
 
-## 2. Hard constraints (read before choosing how to run it)
+## 0. Answers to Filipe's three questions
+
+**1. Source code:** `siteagent-source.tar.gz` (same way as the Accounts Manager), or the GitHub repository above.
+
+**2. The short note**
+
+| Question | Answer |
+|---|---|
+| Node.js version | 22 LTS or newer |
+| Start command | `node node_modules/next/dist/bin/next start -p $PORT -H 127.0.0.1` (same as `npm run start`, which fixes the port at 3350) |
+| Build | `npm ci --include=dev && npm run build` (once per release, on the server) |
+| Port | free choice; default **3350**; bind to 127.0.0.1 only |
+| One instance? | **Yes: exactly one process on one data folder.** PGlite is single-process; two processes on the same `db/` corrupt it. Never run two copies, never cluster. |
+| Where is the database | `$SITEAGENT_DATA_DIR/db` (embedded PostgreSQL 18 files) |
+| Settings it reads | see §6 (all in one `EnvironmentFile`, mode 600) |
+| Anything else not in the package | No Microsoft sign-in, no e-mail, no other services: users and passwords are in the database (seeded accounts travel with it). The only outside connections are Azure Blob (this app → Azure) and the Offsider Estimator posting budgets to `/api/offsider/budget` (§9). |
+
+**3. Check of the package (done by Tony, 10/12/2026)** — the zip you received is a consistent copy (the app was closed when it was made):
+- **Project backup is complete, and empty on purpose.** `project-backups/1054-VDL-project2-…` is the backup of a project ("1054 VDL", project id 2) that was deleted on 07/12. That project **had no uploaded files** (its `files` table is empty), so an empty `files/` folder and no file references in `data.json` are correct. The same JSON lists 28 tables (36 budget lines, 294 budget items, 6 form templates, …).
+- **The main `files/` folder matches the zip: 10 files.** The database (`files` table) refers to **8** of them (2 plan SVGs, 1 DOCX, 2 safety-report PDFs, 2 trade PDFs, 1 JPEG; all 8 exist, sizes match the database). The other **2 SVGs** (`4d6f4d63-…svg`, `979dedd3-…svg`) are almost certainly leftovers of an earlier sample project: no database row points to them. The migration script copies them too (nothing is lost) and lists them as "not used".
+- Database fingerprint of the zip (see §8): **42 tables, 272 rows, overall fingerprint `b23d5ccac02a43a7`**. After you load it on the server, `node scripts/db-fingerprint.mjs <data folder>` must print the same.
+
+---
+
+## 1. Hard constraints
 
 | Constraint | Why |
 |---|---|
-| **One process only.** PM2 *fork* mode, `instances: 1`. Never cluster, never two copies pointing at the same data folder. | PGlite is a single-process database. A second process opening the same folder corrupts it. |
-| **Never copy `db/` while the app is running** (not in a backup, not in a migration). | A live copy is not consistent. Stop, copy, start (takes seconds). |
-| **HTTPS is required.** | In production the login cookie is `secure`; over plain http nobody can stay signed in. The proxy must send `X-Forwarded-Proto: https`. |
-| **Upload limit ≥ 50 MB at the proxy.** | The app accepts uploads up to 50 MB (`serverActions.bodySizeLimit`). nginx's default 1 MB would break plan/file uploads with a 413. |
-| **Keep the working directory = the app folder** when starting. | Migrations are read from `<cwd>/db/migrations` (override with `SITEAGENT_RESOURCES_DIR`). PM2 `--cwd` handles this. |
-| **Do NOT set `SITEAGENT_SHUTDOWN_ON_STDIN_CLOSE`.** | That flag is for the Windows desktop shell only; under PM2 it could shut the server down at the wrong moment. |
+| **One process only** on the data folder | PGlite is single-process. |
+| **Never copy `db/` while the app runs** (backup, migration) | A live copy is not consistent. Stop the service, copy, start (seconds). |
+| **HTTPS** at Apache | In production the login cookie is `secure`; over plain http nobody stays signed in. |
+| **`ProxyPreserveHost On`** | The app checks the browser's `Origin` against the `Host` header for form submissions; a rewritten Host makes uploads and saves fail. |
+| **Upload limit ≥ 50 MB at Apache** (`LimitRequestBody`) | The app accepts uploads up to 50 MB (default per-file limit 25 MB, §6). |
+| **Start inside the app folder** (`WorkingDirectory`) | Migrations are read from `<cwd>/db/migrations` and applied automatically at start. |
+| **Don't set `SITEAGENT_SHUTDOWN_ON_STDIN_CLOSE`** | Desktop-only flag. |
 
-Memory: modest. Allow ~512 MB–1 GB for the Node process (PGlite runs inside it). Disk: the data folder grows with uploaded plans/photos/files; size it from Tony's current folder plus headroom (§6).
-
----
-
-## 3. Server preparation
-
-- Linux, user `algbuild` (same as the other apps), PM2 already present.
-- Node.js **22 LTS or newer** (Next.js 16 needs ≥ 20.9). `node -v` to confirm.
-- No Postgres, no Docker, no extra services needed.
-- A free local port. **3350** is the default in `package.json`; use another one if taken (change the `-p` below and the proxy).
-- Build tools are not needed (all dependencies are pure JS/WASM; PGlite is WebAssembly, so Linux/Windows data files are compatible).
-
-### Layout (suggested)
-
-```
-/home/algbuild/siteagent/            ← the app (replaced on every deploy)
-/home/algbuild/siteagent-data/       ← the data (never replaced; this is what matters)
-    db/                              ← PGlite database
-    files/                           ← uploaded files, plans, photos
-    auth-secret                      ← desktop-only file; not used on the server (env AUTH_SECRET is)
-    budget-backups/                  ← automatic JSON snapshots made before budget deletes
-    project-backups/                 ← automatic snapshots made before a project is deleted
-```
+Memory: allow ~512 MB–1 GB. Disk: only the database (58 MB now) and backups; the attachments live in Azure.
 
 ---
 
-## 4. Install and build
+## 2. Install (as `algbuild`, like the Accounts Manager)
 
 ```bash
 cd /home/algbuild
-git clone https://github.com/tfilipe65/FieldAgentFieldwire.git siteagent     # or untar Tony's release here
+mkdir siteagent && tar -xzf siteagent-source.tar.gz -C siteagent      # or: git clone https://github.com/tfilipe65/FieldAgentFieldwire.git siteagent
 cd siteagent
 npm ci --include=dev --no-audit --no-fund
-npm run build            # plain `next build` (do NOT set BUILD_STANDALONE; that is for the desktop installer)
+npm run build
+mkdir -p /home/algbuild/siteagent-data && chmod 700 /home/algbuild/siteagent-data
 ```
 
-Test run before PM2 (optional): `PORT=3350 AUTH_SECRET=test SITEAGENT_DATA_DIR=/tmp/sa-test NODE_ENV=production npm run start`
-→ http://127.0.0.1:3350/login should answer. (On an empty data folder the app creates the user `tony` / `1265`: this is
-only for the test, delete the test folder afterwards.)
+## 3. Environment file `/home/algbuild/siteagent.env` (chmod 600)
 
----
+```ini
+NODE_ENV=production
+PORT=3350
+HOSTNAME=127.0.0.1
+AUTH_SECRET=<long random string, see §6>
+SITEAGENT_DATA_DIR=/home/algbuild/siteagent-data
 
-## 5. Run under PM2
+STORAGE_BACKEND=azure-blob
+AZURE_STORAGE_CONNECTION_STRING=<from Nuno, private channel>
+AZURE_STORAGE_CONTAINER=siteagent-files
 
-`ecosystem.config.cjs` (in `/home/algbuild/siteagent/`, or equivalent `pm2 start` flags):
+# optional
+SITEAGENT_MAX_UPLOAD_MB=25
+SITEAGENT_MAX_PLAN_MB=40
+```
 
-```js
-module.exports = {
-  apps: [{
-    name: "siteagent",
-    cwd: "/home/algbuild/siteagent",
-    script: "npm",
-    args: "run start",            // = next start -p 3350
-    exec_mode: "fork",
-    instances: 1,                 // MUST stay 1
-    autorestart: true,
-    kill_timeout: 20000,          // give the database time to close on stop/restart
-    env: {
-      NODE_ENV: "production",
-      HOSTNAME: "127.0.0.1",      // listen on localhost only; the proxy is the public face
-      PORT: "3350",
-      AUTH_SECRET: "<see §7>",
-      SITEAGENT_DATA_DIR: "/home/algbuild/siteagent-data"
-    }
-  }]
-};
+## 4. systemd service `/etc/systemd/system/siteagent.service`
+
+```ini
+[Unit]
+Description=SiteAgent (agent.algarvebuilders.net)
+After=network.target
+
+[Service]
+User=algbuild
+WorkingDirectory=/home/algbuild/siteagent
+EnvironmentFile=/home/algbuild/siteagent.env
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p ${PORT} -H 127.0.0.1
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
 ```
 
 ```bash
-pm2 start ecosystem.config.cjs
-pm2 save
+sudo systemctl daemon-reload
+sudo systemctl enable --now siteagent
+journalctl -u siteagent -f          # logs
+```
+(Adjust the `node` path to `which node`; if node is installed through nvm, use its absolute path.)
+
+## 5. Apache (reverse proxy + TLS)
+
+Needs `mod_ssl mod_proxy mod_proxy_http mod_headers` (and `mod_rewrite` for the http→https redirect).
+
+```apache
+<VirtualHost *:80>
+    ServerName agent.algarvebuilders.net
+    RewriteEngine On
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName agent.algarvebuilders.net
+    SSLEngine on
+    # SSLCertificateFile / SSLCertificateKeyFile ... (same as the other subdomains / certbot)
+
+    LimitRequestBody 62914560             # 60 MB (the app limit is 50 MB); Apache's default is unlimited, some setups set less
+    ProxyPreserveHost On
+    ProxyTimeout 120
+    RequestHeader set X-Forwarded-Proto "https"
+    ProxyPass        / http://127.0.0.1:3350/
+    ProxyPassReverse / http://127.0.0.1:3350/
+</VirtualHost>
 ```
 
-(`npm run start` hard-codes `-p 3350`; if you use another port, start with `npx next start -p <port>` instead and keep `PORT` consistent.)
-
-First start applies any new migrations automatically and logs nothing special; check with `pm2 logs siteagent`.
+Do not add a second login (Basic auth) in front: the app has its own login and the Estimator endpoint must stay reachable.
 
 ---
 
-## 6. Moving the existing data from Tony's PC (cut-over)
-
-Do this once. Pick a quiet moment; the PC and server must not both be used afterwards (see §11, desktop app).
-
-**On Tony's PC** (Tony does this):
-1. Quit SiteAgent completely (tray/taskbar too).
-2. Zip the whole folder `C:\Users\tony\AppData\Local\net.algarvebuilders.siteagent`
-   (contains `db`, `files`, `auth-secret`, `budget-backups`, `project-backups`). Check its size first and tell Filipe.
-   A reference copy of the data already exists at `C:\dev\backups\siteagent-data-REAL-2026-12-06*`.
-3. Send the zip to Filipe privately (it contains customer data). Send the `AUTH_SECRET` value (the text inside `auth-secret`) separately.
-
-**On the server** (Filipe):
-```bash
-pm2 stop siteagent 2>/dev/null || true
-mkdir -p /home/algbuild/siteagent-data
-unzip siteagent-data.zip -d /home/algbuild/siteagent-data          # so that .../siteagent-data/db exists
-ls /home/algbuild/siteagent-data                                   # expect: db  files  (auth-secret, backups folders)
-pm2 start siteagent       # (or `pm2 restart`) — migrations run automatically if the server version is newer
-```
-
-Check the folder structure: `db` and `files` must sit **directly** inside `SITEAGENT_DATA_DIR` (not in a nested sub-folder created by the unzip).
-
-Permissions: everything owned by `algbuild`, `chmod -R go-rwx /home/algbuild/siteagent-data`.
-
----
-
-## 7. Environment variables
+## 6. Settings (every environment variable the app reads)
 
 | Variable | Value | Notes |
 |---|---|---|
-| `NODE_ENV` | `production` | Required (secure cookie, optimized build). |
-| `HOSTNAME` | `127.0.0.1` | Bind to localhost; only the reverse proxy is public. |
-| `PORT` | `3350` | Informational with `npm run start`; the port is `-p 3350` in `package.json`. |
-| `AUTH_SECRET` | long random string (≥ 32 chars) | Signs the login sessions. **Required** (without it logins fail). Using Tony's value from his `auth-secret` file keeps people signed in after the move; a new value simply makes everyone log in again. Never commit it, never log it. Keep it in the PM2 env / a root-readable file. Generate with `openssl rand -base64 48`. |
-| `SITEAGENT_DATA_DIR` | `/home/algbuild/siteagent-data` | Where `db/`, `files/` and the backups live. |
-| `SITEAGENT_RESOURCES_DIR` | *(leave unset)* | Only needed if the process is not started inside the app folder. |
-| `SITEAGENT_SHUTDOWN_ON_STDIN_CLOSE` | *(leave unset)* | Desktop only. |
+| `NODE_ENV` | `production` | Required. |
+| `PORT` | e.g. `3350` | Used by the unit's `ExecStart`. |
+| `HOSTNAME` | `127.0.0.1` | Listen on localhost only. |
+| `AUTH_SECRET` | ≥ 32 random chars | **Required.** Signs login sessions. Using Tony's value (text inside the `auth-secret` file on his PC; he sends it privately) keeps people signed in; a new value just makes everybody log in again. Generate: `openssl rand -base64 48`. |
+| `SITEAGENT_DATA_DIR` | `/home/algbuild/siteagent-data` | Holds `db/`, `budget-backups/`, `project-backups/` (and `files/` only when `STORAGE_BACKEND=local`). |
+| `STORAGE_BACKEND` | `azure-blob` (server) / `local` (default: desktop, development) | Anything else = the app refuses to save. |
+| `AZURE_STORAGE_CONNECTION_STRING` | from Nuno | A connection string, or a key/SAS limited to that container. Needs read, write, delete, list on the container. |
+| `AZURE_STORAGE_CONTAINER` | `siteagent-files` | Must exist already and be **private**; the app never creates it. |
+| `SITEAGENT_MAX_UPLOAD_MB` | default `25` (max 50) | Per-file limit for photos, files, attachments, safety reports. Shown in the upload forms. |
+| `SITEAGENT_MAX_PLAN_MB` | default `40` (max 50) | Per-file limit for plan sheets. |
+| `SITEAGENT_RESOURCES_DIR` | leave unset | Only if the process is not started in the app folder. |
 
 ---
 
-## 8. Reverse proxy and TLS (example for nginx — adapt to whatever the server uses)
+## 7. Azure Blob storage (how the app uses it)
 
-DNS: an `A`/`AAAA` record for `agent.algarvebuilders.net` to the office server. TLS: Let's Encrypt (certbot) or the existing wildcard.
+- **Upload:** the app sends the file to the private container and stores only the blob name (a UUID plus extension, e.g. `0e3238da-….svg`) in the database. Content type is stored on the blob; the original file name is kept in the database and as blob metadata.
+- **Open / download:** the app checks that the user is signed in and on that project, then **streams the blob through the server**. The browser never receives an Azure link. So **no CORS rule and no SAS links are needed** and the container must have **no public access**.
+- **Delete:** deleting a file in the app **removes the blob** (a hard delete from the app's point of view). Recovery relies on the container's **soft delete**: please ask Nuno for **soft delete ≥ 30 days** (versioning optional). Deleting a whole project removes its blobs the same way.
+- **No local fallback:** with `STORAGE_BACKEND=azure-blob`, a missing setting or an unreachable Azure shows a clear error ("could not be saved to file storage… nothing was uploaded" / "File storage is not reachable…", HTTP 502) after a few seconds of retrying. Nothing is ever written to the server disk instead.
+- Project "delete" backups (`project-backups/`) contain the project's data as JSON; with Azure, the attachments are not copied onto the server disk (they stay recoverable through soft delete).
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name agent.algarvebuilders.net;
-    # ssl_certificate / ssl_certificate_key ...
+**What Nuno needs to do** (as in Filipe's request): a private container `siteagent-files` (no public access), soft delete enabled (≥ 30 days), and send Filipe a connection string or container-limited key privately.
 
-    client_max_body_size 60m;            # app limit is 50 MB; must NOT be the 1 MB default
-    proxy_read_timeout 120s;
-    proxy_send_timeout 120s;
+### Moving the existing files to Azure (nothing may be lost)
 
-    location / {
-        proxy_pass http://127.0.0.1:3350;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
+`scripts/migrate-files-to-azure.mjs` — run it from the app folder, **with the service stopped** (it reads the database to know which files are used):
 
-    # The Offsider Estimator posts budgets here. See §10 — keep it small and rate-limited.
-    location = /api/offsider/budget {
-        client_max_body_size 5m;
-        # limit_req zone=siteagent_api burst=10 nodelay;     # define the zone in http{}
-        proxy_pass http://127.0.0.1:3350;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-server { listen 80; server_name agent.algarvebuilders.net; return 301 https://$host$request_uri; }
+```bash
+sudo systemctl stop siteagent
+node scripts/migrate-files-to-azure.mjs --data-dir /home/algbuild/siteagent-data --env-file /home/algbuild/siteagent.env --dry-run   # only lists (still connects to Azure, to see what is already there)
+node scripts/migrate-files-to-azure.mjs --data-dir /home/algbuild/siteagent-data --env-file /home/algbuild/siteagent.env             # uploads + verifies
+sudo systemctl start siteagent
 ```
 
-Do not put a second login (basic auth) in front of the whole site: the app has its own login and the Estimator endpoint must stay reachable.
+What it does: reads `files/` and the `files` table; uploads each file under its **own name** (so the database references stay valid; no database change is needed); **dry-run** mode; **safe to run again** (a file already in the container with identical content is skipped; a different file under the same name stops with an error and is never overwritten); after each upload it downloads the blob and **checks size and SHA-256 against the local copy**; prints `uploaded / skipped / failed` and exits `0` only when clean. It never deletes anything locally. Expected for Tony's data: 10 local files, 8 database rows, 2 unused SVGs (copied anyway; `--referenced-only` leaves them out). Delete the local `files/` folder only after a clean summary **and** after the acceptance checks in §10 (open a plan, a PDF, a photo).
 
 ---
 
-## 9. Backups (important, and a little different because of PGlite)
+## 8. Loading Tony's data and proving it arrived whole
 
-What to protect: **the whole `SITEAGENT_DATA_DIR`**.
+Tony sends `siteagent-data-for-Filipe.zip` (already done) and the `AUTH_SECRET` separately.
 
-- `files/` can be copied live (`rsync`); it is just files.
-- `db/` must be copied **with the app stopped** (or the backup may be unusable). Suggested nightly job (e.g. 03:00):
+```bash
+sudo systemctl stop siteagent 2>/dev/null || true
+unzip siteagent-data-for-Filipe.zip -d /home/algbuild/siteagent-data    # db/, files/, project-backups/ directly inside
+chmod -R go-rwx /home/algbuild/siteagent-data
+cd /home/algbuild/siteagent
+node scripts/db-fingerprint.mjs /home/algbuild/siteagent-data           # app stopped
+```
+
+The fingerprint tool prints, for every table, the row count and a hash of its content. Expected for this package:
+**`42 tables, 272 rows. Overall fingerprint: b23d5ccac02a43a7`** (Tony's reference run on the same zip). If the last line matches, the database arrived whole. Then run the file migration (§7) and start the service. Migrations (001–015) are applied automatically at first start; they are already in this database.
+
+---
+
+## 9. Security notes and the Offsider Estimator
+
+1. **Offsider endpoint `POST /api/offsider/budget`** is open to the internet by design (the Estimator's browser posts to it, no login). Protection: an `Origin` allow-list (localhost, `tauri://localhost`, `https://offsider.algarvebuilders.net`) plus an `X-Offsider: 1` header. Browsers enforce that; `curl` can fake both. A caller can only **add rows to the budget inbox** (nothing is applied until a signed-in admin imports it; max 1500 lines per post). Minimum: in Apache, limit that URL's body to a few MB and rate-limit it (e.g. `mod_evasive`/fail2ban). Better (small code change, Tony's decision): a shared token header.
+2. The Estimator (offsider.algarvebuilders.net) now posts to `https://agent.algarvebuilders.net/api/offsider/budget` (committed on Tony's side, deployed once the server works). Nothing to configure on the server.
+3. **First-run user:** if the data folder is ever empty the app creates `tony` / `1265` (ADMIN). With the real data in place this never happens; if it does, change that password at once.
+4. **No built-in brute-force protection on the login:** consider fail2ban on the Apache log for `POST /login`.
+5. Everything except `/login`, `/api/offsider/*` and the logo files is behind the login; `/files/*` returns 401 without a session.
+6. `AUTH_SECRET` and the Azure key live only in `siteagent.env` (600). Rotating `AUTH_SECRET` just signs everybody out.
+7. The desktop app on Tony's PC keeps its own separate database (§11).
+
+---
+
+## 10. Acceptance checklist
+
+- [ ] `https://agent.algarvebuilders.net/login` has a valid certificate; http redirects to https.
+- [ ] `node scripts/db-fingerprint.mjs …` prints `42 tables, 272 rows … b23d5ccac02a43a7`.
+- [ ] File migration summary is clean (`0 failed`); `systemctl status siteagent` is active (one process).
+- [ ] Tony signs in with his existing account; the project "Villa Oliveira – Lagos" and its plans, documents and photo open (they now come from Azure).
+- [ ] Upload a ~20 MB file, then delete it; in the Azure portal the blob appears and disappears (and is recoverable under "soft deleted blobs").
+- [ ] Switch Azure off on purpose (wrong key): the upload shows the clear error and nothing is written under `siteagent-data/`.
+- [ ] Reload the page: still signed in (cookie/HTTPS fine). Restart the server (`systemctl restart siteagent`): data intact.
+- [ ] `curl -i -H 'Origin: https://offsider.algarvebuilders.net' https://agent.algarvebuilders.net/api/offsider/budget` → 200 `{"app":"SiteAgent","accepts":"budget"}`; without that Origin → 403.
+- [ ] Nightly database backup ran once; restore tried into a scratch folder.
+
+---
+
+## 11. Backups, updates, desktop app
+
+**Backups.** What to protect: the data folder's `db/` (and the two backup folders `budget-backups/`, `project-backups/`). Attachments are in Azure (soft delete). `db/` must be copied with the service stopped:
 
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-D=/home/algbuild/siteagent-data
-OUT=/home/algbuild/backups/siteagent/$(date +%F)
-mkdir -p "$OUT"
-pm2 stop siteagent
-tar -czf "$OUT/siteagent-data.tar.gz" -C "$D" .
-pm2 start siteagent
+D=/home/algbuild/siteagent-data; OUT=/home/algbuild/backups/siteagent/$(date +%F); mkdir -p "$OUT"
+sudo systemctl stop siteagent
+tar -czf "$OUT/siteagent-data.tar.gz" -C "$D" db budget-backups project-backups 2>/dev/null || tar -czf "$OUT/siteagent-data.tar.gz" -C "$D" db
+sudo systemctl start siteagent
 find /home/algbuild/backups/siteagent -maxdepth 1 -type d -mtime +14 -exec rm -rf {} +
+# then copy "$OUT" OFF the server (rsync/rclone to another machine)
+# (needs permission to run systemctl: run it from root's cron, or allow these two commands for algbuild in sudoers)
 ```
+Downtime: a few seconds (run at night). Restore: stop, empty `db/`, untar, start. Keep `budget-backups/` and `project-backups/` (the app writes them before destructive actions).
 
-Downtime is a few seconds. Copy the archive off the server as well (existing offsite routine, or `rsync` to another machine).
+**Updating.** New release: extract next to the live one, `npm ci --include=dev && npm run build`, stop the service, swap folders, start. New migrations run at start. Take the backup first; rollback = swap back + restore (an upgraded database is not readable by an older version).
 
-**Restore:** `pm2 stop siteagent`, empty `SITEAGENT_DATA_DIR`, untar the archive into it, `pm2 start siteagent`.
-
-The app also writes its own safety copies before destructive actions (`budget-backups/`, `project-backups/`, as JSON + files): keep them in the backup, never delete them automatically.
-
----
-
-## 10. Security notes
-
-1. **Offsider budget endpoint `POST /api/offsider/budget` is open to the internet** (it has to be: the Estimator's browser posts to it, and the
-   app's login does not apply there). Its only protection is an `Origin` allow-list (localhost, `tauri://localhost`, and
-   `https://offsider.algarvebuilders.net`) plus an `X-Offsider: 1` header. Browsers enforce that; a script with `curl` can fake both.
-   What a caller can do is only **add rows to the budget inbox** (nothing is applied to a project until a signed-in admin imports it), capped at 1500 lines per post.
-   - Minimum: the nginx block above (small body limit + rate limit).
-   - Better (small code change, Tony's decision): require a shared token header `X-Offsider-Key`, kept in `.env` on both sides.
-2. **First-run user:** if the data folder is ever empty the app seeds `tony` / `1265` (ADMIN). After the real data is in place this never happens; if it ever does, change that password at once (Team → Change my password).
-3. **Login throttling:** the app has no built-in brute-force protection. Consider `limit_req` on `/login` (POST) or fail2ban on the proxy log.
-4. **`AUTH_SECRET`** compromise = anyone can forge a session. Rotate by changing it (everyone then logs in again).
-5. Files at `/files/*` require a signed-in session (401 otherwise). Everything except `/login`, `/api/offsider/*` and the logo/icon assets is behind the login.
-6. Keep the data folder `chmod 700`, owned by `algbuild`.
+**Desktop app on Tony's PC.** It runs its own embedded copy and database: after the cut-over, changes made there will **not** reach the server. Tony retires it (or points it at the web address in a later version). The two must not be used in parallel.
 
 ---
 
-## 11. What else changes when SiteAgent moves to the server
-
-- **Offsider Estimator** currently sends budgets to `http://127.0.0.1:47890/api/offsider/budget` (the desktop app on the same PC;
-  `src/features/reports/siteAgent.ts`). To deliver to the server it must send to
-  `https://agent.algarvebuilders.net/api/offsider/budget`. **This is a code change on the Estimator side (Tony/Claude), not on the server.**
-  The server already allows the origin `https://offsider.algarvebuilders.net`. If you give the Estimator a different public address, tell Tony so the allow-list in
-  `app/api/offsider/budget/route.ts` is updated.
-- **Windows desktop app:** it runs its **own embedded copy** of the app and database. After the cut-over there are two separate databases; changes made in the
-  desktop app will **not** reach the server and vice-versa. Decision for Tony: retire the desktop app after the move, or have it simply open the web address
-  (needs a small change to the Tauri shell). Until then, do not use both.
-- **Updating later:** build the new version next to the old one, swap, restart (same pattern as `deploy-offsider.sh`):
-  ```bash
-  cd /home/algbuild && rm -rf siteagent-new && git clone --depth 1 https://github.com/tfilipe65/FieldAgentFieldwire.git siteagent-new
-  cd siteagent-new && npm ci --include=dev --no-audit --no-fund && npm run build     # old version keeps serving if this fails
-  pm2 stop siteagent && rm -rf siteagent-prev && mv siteagent siteagent-prev && mv siteagent-new siteagent
-  cp siteagent-prev/ecosystem.config.cjs siteagent/ && pm2 start siteagent/ecosystem.config.cjs && pm2 save
-  ```
-  New migrations run automatically at the first start. Take the §9 backup first; rollback = swap the folders back and restore the backup (a migrated database is not readable by an older version).
-- **Language / users / roles:** all stored in the database; nothing to configure. Accounts and passwords travel with the data.
-
----
-
-## 12. Acceptance checklist (Filipe → Tony)
-
-- [ ] `https://agent.algarvebuilders.net/login` loads with a valid certificate (http redirects to https).
-- [ ] Tony can sign in with his existing account (not a new empty database: the project list shows the real projects).
-- [ ] Open a project → Plans / Files: existing files and plans display (the `files/` folder was copied correctly).
-- [ ] Upload a file of ~30–40 MB: it succeeds (proxy limit OK).
-- [ ] Stay signed in after a page reload (cookie / HTTPS OK).
-- [ ] `pm2 describe siteagent` shows **1** instance, status `online`; `pm2 save` done; survives a server reboot (`pm2 startup` configured).
-- [ ] Backup job run once by hand and a restore tested into a scratch folder.
-- [ ] `curl -i https://agent.algarvebuilders.net/api/offsider/budget -H 'Origin: https://offsider.algarvebuilders.net'` returns 200 `{"app":"SiteAgent","accepts":"budget"}`; the same without an allowed Origin returns 403.
-- [ ] Tony confirms the desktop app on the PC is closed/retired (§11).
-
----
-
-## 13. Quick reference
+## 12. Quick reference
 
 | Item | Value |
 |---|---|
-| Public URL | https://agent.algarvebuilders.net |
-| App folder | `/home/algbuild/siteagent` |
-| Data folder | `/home/algbuild/siteagent-data` (`db/`, `files/`, backups) |
-| PM2 name | `siteagent` (fork, 1 instance) |
-| Local port | 3350 (127.0.0.1) |
-| Start command | `npm run start` (= `next start -p 3350`) |
-| Build command | `npm run build` |
+| URL | https://agent.algarvebuilders.net |
+| App / data / env | `/home/algbuild/siteagent` · `/home/algbuild/siteagent-data` · `/home/algbuild/siteagent.env` |
+| Service | `siteagent` (systemd, one instance), `127.0.0.1:3350` |
+| Build / start | `npm run build` / `node node_modules/next/dist/bin/next start -p $PORT -H 127.0.0.1` |
 | Node | 22 LTS or newer |
-| Upload limit | ≥ 50 MB (proxy 60m) |
-| Required secret | `AUTH_SECRET` |
-| Logs | `pm2 logs siteagent` |
+| Files | Azure private container `siteagent-files` (soft delete ≥ 30 d) |
+| Database | `siteagent-data/db` (embedded; stop the service to copy) |
+| Scripts | `scripts/migrate-files-to-azure.mjs`, `scripts/db-fingerprint.mjs` |
+| Logs | `journalctl -u siteagent` |

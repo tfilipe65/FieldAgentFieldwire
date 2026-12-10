@@ -1,3 +1,4 @@
+import { maxUploadMb } from "@/lib/storage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { projectPage } from "@/lib/auth";
@@ -65,7 +66,7 @@ export default async function TradePage({ params, searchParams }: { params: Prom
                   <select name="category" defaultValue={cat && TRADE_DOC_CATEGORIES.includes(cat) ? cat : TRADE_DOC_CATEGORIES[0]} aria-label={tr("Category")}>{TRADE_DOC_CATEGORIES.map((c) => <option key={c} value={c}>{tr(c)}</option>)}</select>
                   <input type="file" name="file" multiple required />
                   <button>{tr("Upload")}</button>
-                  <span className="muted small">{tr("Up to 25 MB each")}</span>
+                  <span className="muted small">{tr("Up to {mb} MB each", { mb: maxUploadMb() })}</span>
                 </form>
               )}
               {docs.length > 0 && (

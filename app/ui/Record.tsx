@@ -1,3 +1,4 @@
+import { maxUploadMb } from "@/lib/storage";
 import { dt, kb } from "@/lib/fmt";
 import { deleteRecordFile, deleteRecordNote, postRecordNote, uploadRecordFiles } from "@/app/actions/records";
 import type { AttachRow, Note, RecordType } from "@/lib/records";
@@ -81,7 +82,7 @@ export async function Attachments({ projectId, type, recordId, files, back, canE
           <Hidden values={{ project_id: projectId, record_type: type, record_id: recordId, back }} />
           <input type="file" name="file" multiple required />
           <button className="ghost">{t("Attach")}</button>
-          <span className="muted small">{t("Up to 25 MB each")}</span>
+          <span className="muted small">{t("Up to {mb} MB each", { mb: maxUploadMb() })}</span>
         </form>
       )}
     </div>

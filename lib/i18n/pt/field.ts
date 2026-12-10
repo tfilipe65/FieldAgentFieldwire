@@ -84,7 +84,7 @@ export const PT_FIELD: Record<string, string> = {
   // plan actions
   "Choose a plan file": "Escolha um ficheiro de planta",
   "Plans can be PNG, JPG, WebP, SVG or PDF files": "As plantas podem ser ficheiros PNG, JPG, WebP, SVG ou PDF",
-  "That file is over 40 MB": "Esse ficheiro tem mais de 40 MB",
+  "That file is over {mb} MB": "Esse ficheiro tem mais de {mb} MB",
   "Sheet not found": "Folha não encontrada",
   "Sheet number and title are required": "O número e o título da folha são obrigatórios",
   "Unknown markup": "Anotação desconhecida",

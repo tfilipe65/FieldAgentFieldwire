@@ -1,3 +1,4 @@
+import { maxUploadMb } from "@/lib/storage";
 import Link from "next/link";
 import { projectPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -35,7 +36,7 @@ export default async function Files({ params, searchParams }: { params: Promise<
             <input type="file" name="file" multiple required />
             <input name="folder" placeholder={t("Folder (optional)")} list="folders" defaultValue={folder} style={{ width: 160 }} />
             <datalist id="folders">{folders.map((a) => <option key={a.folder} value={a.folder} />)}</datalist>
-            <button>{t("Upload")}</button><span className="muted small">{t("Up to 25 MB per file")}</span>
+            <button>{t("Upload")}</button><span className="muted small">{t("Up to {mb} MB per file", { mb: maxUploadMb() })}</span>
           </form>
         )}
         {folders.length > 0 && (

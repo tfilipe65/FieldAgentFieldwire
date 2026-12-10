@@ -4,7 +4,8 @@ import path from "path";
 import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { currentUser, projectAction, requireUser } from "@/lib/auth";
-import { dataDir, filesDir } from "@/lib/data-dir";
+import { dataDir } from "@/lib/data-dir";
+import { getFileBuffer, removeFile, storageBackend } from "@/lib/storage";
 import { fail } from "@/lib/fail";
 import { s, id } from "@/lib/form";
 import { createSampleProject, setupProject, SAMPLE_NAME } from "@/lib/seed";
@@ -90,9 +91,14 @@ async function snapshotProject(pid: number, name: string): Promise<string> {
   fs.mkdirSync(path.join(dir, "files"), { recursive: true });
   const dataFile = path.join(dir, "data.json");
   fs.writeFileSync(dataFile, JSON.stringify({ project_id: pid, saved_at: new Date().toISOString(), tables: dump }, null, 1));
-  for (const f of (dump.files ?? [])) {
-    const stored = String(f.stored_name ?? "");
-    if (stored && fs.existsSync(path.join(filesDir(), stored))) fs.copyFileSync(path.join(filesDir(), stored), path.join(dir, "files", stored));
+  // Local storage: the files are copied next to the data. Azure: they stay in the container (never copied onto the server);
+  // deleting a project removes its blobs, which the container's soft delete keeps recoverable.
+  if (storageBackend() === "local") {
+    for (const f of (dump.files ?? [])) {
+      const stored = String(f.stored_name ?? "");
+      const bytes = stored ? await getFileBuffer(stored) : null;
+      if (bytes) fs.writeFileSync(path.join(dir, "files", stored), bytes);
+    }
   }
   if (!fs.existsSync(dataFile) || fs.statSync(dataFile).size === 0) throw new Error("The backup file was not written");
   return folder;
@@ -109,7 +115,7 @@ export async function deleteProject(fd: FormData) {
   try { backup = await snapshotProject(pid, p!.name); } catch { back(t("Nothing was deleted: the backup copy could not be saved.")); }
   const files = await q<{ stored_name: string }>("SELECT stored_name FROM files WHERE project_id = $1", [pid]);
   await q("DELETE FROM projects WHERE id = $1", [pid]);
-  for (const f of files) { try { fs.unlinkSync(path.join(filesDir(), f.stored_name)); } catch {} }
+  for (const f of files) await removeFile(f.stored_name);
   console.log(`Project ${pid} (${p!.name}) deleted by user ${u.uid}; backup ${backup!}`);
   redirect(`/?deleted=${encodeURIComponent(p!.name)}`);
 }

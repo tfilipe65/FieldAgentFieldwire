@@ -1,3 +1,4 @@
+import { maxUploadMb } from "@/lib/storage";
 import Link from "next/link";
 import { projectPage } from "@/lib/auth";
 import { q } from "@/lib/db";
@@ -43,7 +44,7 @@ export default async function SafetyReports({ params, searchParams }: { params: 
                 <input type="file" name="file" multiple required accept=".pdf,application/pdf,image/*,.doc,.docx,.xls,.xlsx" />
                 <button>{t("Post")}</button>
               </div>
-              <div className="muted small" style={{ marginTop: 6 }}>{t("PDFs are usual. Several files at once are posted one by one under their own names. Up to 25 MB each.")}</div>
+              <div className="muted small" style={{ marginTop: 6 }}>{t("PDFs are usual. Several files at once are posted one by one under their own names. Up to {mb} MB each.", { mb: maxUploadMb() })}</div>
             </form>
           )}
           {docs.length === 0 ? <div className="empty">{t("No site safety reports posted yet.")}</div> : (

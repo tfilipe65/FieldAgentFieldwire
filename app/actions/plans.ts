@@ -1,11 +1,8 @@
 "use server";
-import fs from "fs";
-import path from "path";
-import crypto from "crypto";
 import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
-import { filesDir } from "@/lib/data-dir";
+import { maxPlanMb, removeFile, storeUpload as saveFile } from "@/lib/storage";
 import { fail } from "@/lib/fail";
 import { s, id, safeBack } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
@@ -15,11 +12,8 @@ import type { TFn } from "@/lib/i18n/core";
 const KINDS = ["rect", "ellipse", "line", "arrow", "text", "pen"];
 const SHEET_TYPES = /^(image\/(png|jpe?g|webp|gif|svg\+xml)|application\/pdf)$/;
 
-async function storeUpload(projectId: number, f: File, uid: number, name: string) {
-  const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
-  const stored = crypto.randomUUID() + ext;
-  fs.mkdirSync(filesDir(), { recursive: true });
-  fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));
+async function storeUpload(projectId: number, f: File, uid: number, name: string, back: string, t: TFn) {
+  const stored = await saveFile(f, back, t);
   const r = await q1<{ id: number }>(
     `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, uploaded_by)
      VALUES ($1,'plan',$2,$3,$4,$5,$6,$7) RETURNING id`,
@@ -31,7 +25,7 @@ function pickFile(fd: FormData, back: string, t: TFn) {
   const f = fd.get("file");
   if (!f || typeof f !== "object" || !("arrayBuffer" in f) || f.size === 0) fail(back, t("Choose a plan file"));
   if (!SHEET_TYPES.test(f.type)) fail(back, t("Plans can be PNG, JPG, WebP, SVG or PDF files"));
-  if (f.size > 40 * 1024 * 1024) fail(back, t("That file is over 40 MB"));
+  if (f.size > maxPlanMb() * 1024 * 1024) fail(back, t("That file is over {mb} MB", { mb: maxPlanMb() }));
   return f as File;
 }
 
@@ -58,7 +52,7 @@ export async function uploadSheet(fd: FormData) {
   const f = pickFile(fd, back, t);
   const number = s(fd, "number") ?? f.name.replace(/\.[^.]+$/, "").slice(0, 20);
   const title = s(fd, "title") ?? number;
-  const fileId = await storeUpload(pid, f, u.uid, `${number} ${title}`);
+  const fileId = await storeUpload(pid, f, u.uid, `${number} ${title}`, back, t);
   const sheet = await q1<{ id: number }>("INSERT INTO plan_sheets (project_id, folder_id, number, title) VALUES ($1,$2,$3,$4) RETURNING id", [pid, id(fd, "folder_id"), number, title]);
   await q("INSERT INTO plan_versions (sheet_id, version_no, file_id, note, uploaded_by) VALUES ($1,1,$2,$3,$4)", [sheet!.id, fileId, s(fd, "note"), u.uid]);
   await logActivity(pid, "plan", sheet!.id, u.uid, "added plan", `${number} ${title}`);
@@ -74,7 +68,7 @@ export async function uploadVersion(fd: FormData) {
   const sheet = await q1<{ number: string; title: string }>("SELECT number, title FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]);
   if (!sheet) fail(back, t("Sheet not found"));
   const f = pickFile(fd, back, t);
-  const fileId = await storeUpload(pid, f, u.uid, `${sheet.number} ${sheet.title}`);
+  const fileId = await storeUpload(pid, f, u.uid, `${sheet.number} ${sheet.title}`, back, t);
   const v = await q1<{ n: number }>("SELECT COALESCE(MAX(version_no),0)+1 AS n FROM plan_versions WHERE sheet_id = $1", [sid]);
   await q("INSERT INTO plan_versions (sheet_id, version_no, file_id, note, uploaded_by) VALUES ($1,$2,$3,$4,$5)", [sid, v!.n, fileId, s(fd, "note"), u.uid]);
   await logActivity(pid, "plan", sid, u.uid, "new plan version", `${sheet.number} v${v!.n}`);
@@ -103,7 +97,7 @@ export async function deleteSheet(fd: FormData) {
   await q("UPDATE tasks SET pin_x = NULL, pin_y = NULL WHERE project_id = $1 AND sheet_id IS NULL", [pid]);
   for (const f of files) {
     await q("DELETE FROM files WHERE id = $1", [f.id]);
-    try { fs.unlinkSync(path.join(filesDir(), f.stored_name)); } catch {}
+    await removeFile(f.stored_name);
   }
   await logActivity(pid, "plan", null, u.uid, "deleted plan", `Sheet ${sid}`);
   redirect(`/projects/${pid}/plans?saved=1`);

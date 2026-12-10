@@ -16,10 +16,10 @@ export const PT_RECORDS: Record<string, string> = {
   "Remove this attachment?": "Remover este anexo?",
   "remove": "remover",
   "Attach": "Anexar",
-  "Up to 25 MB each": "Até 25 MB cada",
+  "Up to {mb} MB each": "Até {mb} MB cada",
   "Write something first": "Escreva algo primeiro",
   "Choose at least one file": "Escolha pelo menos um ficheiro",
-  "{name} is over the 25 MB limit": "{name} excede o limite de 25 MB",
+  "{name} is over the {mb} MB limit": "{name} excede o limite de {mb} MB",
 
   // words shared by the record pages
   "Done.": "Concluído.",

@@ -1,10 +1,8 @@
 import "server-only";
-import fs from "fs";
-import path from "path";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { q, q1 } from "./db";
-import { filesDir } from "./data-dir";
+import { putFile } from "./storage";
 import { iso } from "./fmt";
 import { DEFAULT_PLAN_FOLDERS } from "./controls";
 import { makeT, type Lang } from "./i18n/core";
@@ -81,9 +79,8 @@ function planSvg(title: string, rooms: typeof ROOMS_GROUND) {
 }
 
 async function storeFile(projectId: number, kind: "plan", name: string, svg: string, uid: number) {
-  fs.mkdirSync(filesDir(), { recursive: true });
   const stored = crypto.randomUUID() + ".svg";
-  fs.writeFileSync(path.join(filesDir(), stored), svg);
+  await putFile(stored, Buffer.from(svg), "image/svg+xml", name + ".svg");
   const r = await q1<{ id: number }>(
     `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, uploaded_by)
      VALUES ($1,$2,$3,$4,$5,'image/svg+xml',$6,$7) RETURNING id`,

@@ -1,11 +1,8 @@
 "use server";
-import fs from "fs";
-import path from "path";
-import crypto from "crypto";
 import { redirect } from "next/navigation";
 import { q, q1, tx } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
-import { filesDir } from "@/lib/data-dir";
+import { maxUploadBytes, maxUploadMb, removeFile, storeUpload } from "@/lib/storage";
 import { fail } from "@/lib/fail";
 import { s, n, id, ids, safeBack, withParam } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
@@ -119,7 +116,7 @@ export async function deleteTask(fd: FormData) {
   const files = await q<{ stored_name: string }>("SELECT stored_name FROM files WHERE task_id = $1", [tid]);
   await q("DELETE FROM files WHERE task_id = $1", [tid]);
   await q("DELETE FROM tasks WHERE id = $1 AND project_id = $2", [tid, pid]);
-  for (const f of files) { try { fs.unlinkSync(path.join(filesDir(), f.stored_name)); } catch {} }
+  for (const f of files) { await removeFile(f.stored_name); }
   await logActivity(pid, "task", null, u.uid, "deleted", `Task ${tid}`);
   redirect(`/projects/${pid}/tasks?saved=1`);
 }
@@ -210,12 +207,9 @@ export async function uploadTaskFiles(fd: FormData) {
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
   const { t: tr } = await getT();
   if (files.length === 0) fail(back, tr("Choose at least one file"));
-  fs.mkdirSync(filesDir(), { recursive: true });
   for (const f of files) {
-    if (f.size > 25 * 1024 * 1024) fail(back, tr("{name} is over the 25 MB limit", { name: f.name }));
-    const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
-    const stored = crypto.randomUUID() + ext;
-    fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));
+    if (f.size > maxUploadBytes()) fail(back, tr("{name} is over the {mb} MB limit", { name: f.name, mb: maxUploadMb() }));
+    const stored = await storeUpload(f, back, tr);
     const mime = f.type || "application/octet-stream";
     await q(
       `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, task_id, taken_on, uploaded_by)

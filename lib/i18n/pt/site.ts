@@ -16,7 +16,7 @@ export const PT_SITE: Record<string, string> = {
   "Pick a type, a date and give it a title": "Escolha um tipo, uma data e indique um título",
   "Pick a date and the conditions": "Escolha uma data e as condições",
   "Choose at least one file": "Escolha pelo menos um ficheiro",
-  "{name} is over the 25 MB limit": "{name} excede o limite de 25 MB",
+  "{name} is over the {mb} MB limit": "{name} excede o limite de {mb} MB",
   "Give the trade a name, for example Electrical": "Dê um nome ao subempreiteiro, por exemplo Eletricidade",
 
   // shared document line
@@ -64,7 +64,7 @@ export const PT_SITE: Record<string, string> = {
   "Plans, quotes, contracts, invoices, insurance, site and incident photos: everything this subcontractor sends or produces, in one place.": "Plantas, orçamentos, contratos, faturas, seguros, fotografias da obra e de incidentes: tudo o que este subempreiteiro envia ou produz, num só local.",
   "Category": "Categoria",
   "Upload": "Carregar",
-  "Up to 25 MB each": "Até 25 MB cada",
+  "Up to {mb} MB each": "Até {mb} MB cada",
   "All {n}": "Todos {n}",
   "Nothing in this category.": "Nada nesta categoria.",
   "Nothing uploaded yet.": "Ainda não foi carregado nada.",
@@ -145,7 +145,7 @@ export const PT_SITE: Record<string, string> = {
   "Title (one file)": "Título (um ficheiro)",
   "Report date": "Data do relatório",
   "Post": "Publicar",
-  "PDFs are usual. Several files at once are posted one by one under their own names. Up to 25 MB each.": "Normalmente são PDF. Vários ficheiros de uma só vez são publicados um a um com o seu próprio nome. Até 25 MB cada.",
+  "PDFs are usual. Several files at once are posted one by one under their own names. Up to {mb} MB each.": "Normalmente são PDF. Vários ficheiros de uma só vez são publicados um a um com o seu próprio nome. Até {mb} MB cada.",
   "No site safety reports posted yet.": "Ainda não foram publicados relatórios de segurança da obra.",
   "posted by {name}": "publicado por {name}",
   "Delete this report?": "Eliminar este relatório?",

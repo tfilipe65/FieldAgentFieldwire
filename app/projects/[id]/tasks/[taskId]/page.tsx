@@ -1,3 +1,4 @@
+import { maxUploadMb } from "@/lib/storage";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { projectPage } from "@/lib/auth";
@@ -186,7 +187,7 @@ async function Photos({ taskId, projectId, canEdit }: { taskId: number; projectI
         <form action={uploadTaskFiles} className="dropzone" style={{ marginBottom: 14 }}>
           <Hidden values={{ project_id: projectId, task_id: taskId }} />
           <input type="file" name="file" multiple required />
-          <button>{tr("Upload")}</button><span className="muted small">{tr("Up to 25 MB per file")}</span>
+          <button>{tr("Upload")}</button><span className="muted small">{tr("Up to {mb} MB per file", { mb: maxUploadMb() })}</span>
         </form>
       )}
       {pics.length > 0 && <div className="gallery" style={{ marginBottom: 14 }}>

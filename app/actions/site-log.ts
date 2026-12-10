@@ -1,10 +1,7 @@
 "use server";
 // Safety (ledger and site safety reports) and the weather ledger.
-import fs from "fs";
-import path from "path";
-import crypto from "crypto";
 import { redirect } from "next/navigation";
-import { filesDir } from "@/lib/data-dir";
+import { maxUploadBytes, maxUploadMb, storeUpload } from "@/lib/storage";
 import { q, tx } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
 import { fail } from "@/lib/fail";
@@ -96,12 +93,9 @@ export async function uploadSafetyReports(fd: FormData) {
   const files = fd.getAll("file").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f && f.size > 0);
   if (files.length === 0) fail(back, t("Choose at least one file"));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(s(fd, "report_date") ?? "") ? s(fd, "report_date")! : today();
-  fs.mkdirSync(filesDir(), { recursive: true });
   for (const f of files) {
-    if (f.size > 25 * 1024 * 1024) fail(back, t("{name} is over the 25 MB limit", { name: f.name }));
-    const ext = path.extname(f.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 10);
-    const stored = crypto.randomUUID() + ext;
-    fs.writeFileSync(path.join(filesDir(), stored), Buffer.from(await f.arrayBuffer()));
+    if (f.size > maxUploadBytes()) fail(back, t("{name} is over the {mb} MB limit", { name: f.name, mb: maxUploadMb() }));
+    const stored = await storeUpload(f, back, t);
     await q(
       `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, taken_on, uploaded_by, record_type)
        VALUES ($1,'file',$2,$3,$4,$5,$6,$7,$8,'safety_report')`,
