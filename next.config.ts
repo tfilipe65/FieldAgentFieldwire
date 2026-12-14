@@ -1,6 +1,10 @@
+import { readFileSync } from "fs";
 import path from "path";
 import type { NextConfig } from "next";
-import pkg from "./package.json";
+
+// Read, not imported: Node refuses a bare JSON import in a config file it loads itself (the server build does).
+const root = process.cwd();
+const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")) as { version: string };
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_APP_VERSION: pkg.version },
@@ -16,7 +20,7 @@ const nextConfig: NextConfig = {
   // "Unexpected end of form". Both limits must cover the largest upload (SITEAGENT_MAX_UPLOAD_MB / MAX_PLAN_MB, up to 50).
   experimental: { serverActions: { bodySizeLimit: "50mb" }, proxyClientMaxBodySize: "50mb" },
   // A stray package-lock.json higher up the folder tree would otherwise be taken as the workspace root.
-  turbopack: { root: path.join(__dirname) },
+  turbopack: { root },
 };
 
 export default nextConfig;
