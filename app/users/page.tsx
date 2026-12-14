@@ -2,13 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { createUser, resetPassword, setUserActive } from "@/app/actions/users";
+import { createUser, resetPassword, setUserActive, unlockUser } from "@/app/actions/users";
 import { Avatar, Flash, Hidden, sv, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { TopBar } from "@/app/ui/TopBar";
 import { getT } from "@/lib/i18n/server";
 
-type Row = { id: number; username: string; name: string; role: "ADMIN" | "USER"; active: boolean; projects: string[] };
+type Row = { id: number; username: string; name: string; role: "ADMIN" | "USER"; active: boolean; locked: boolean; projects: string[] };
 
 /** Accounts: the account owner creates people, sets a new password for someone who forgot theirs, and disables or enables an account. */
 export default async function Users({ searchParams }: { searchParams: Promise<SP> }) {
@@ -18,6 +18,7 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
   const { t } = await getT();
   const users = await q<Row>(
     `SELECT u.id, u.username, u.name, u.role, u.active,
+       EXISTS (SELECT 1 FROM login_failures f WHERE f.username = lower(u.username) AND f.locked_until > now()) AS locked,
        COALESCE(array_agg(p.name ORDER BY p.name) FILTER (WHERE p.id IS NOT NULL), '{}') AS projects
      FROM users u
      LEFT JOIN project_members m ON m.user_id = u.id
@@ -49,9 +50,10 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
                 <td><b>{x.name}</b>{x.id === u.uid && <span className="muted"> {t("(you)")}</span>}{x.role === "ADMIN" && <> <span className="chip">{t("Account owner")}</span></>}</td>
                 <td className="muted">{x.username}</td>
                 <td className="small">{x.role === "ADMIN" ? <span className="muted">{t("All projects")}</span> : x.projects.length ? x.projects.join(", ") : <span className="muted">—</span>}</td>
-                <td>{x.active ? <span className="chip">{t("Active")}</span> : <span className="chip">{t("Disabled")}</span>}</td>
+                <td>{x.active ? <span className="chip">{t("Active")}</span> : <span className="chip">{t("Disabled")}</span>}{x.locked && <> <span className="chip" style={{ background: "#fde8e8", color: "#a12b2b" }} title={t("Too many wrong passwords. Locked for a few minutes.")}>{t("Locked")}</span></>}</td>
                 <td className="n">
                   <div className="row" style={{ justifyContent: "flex-end", gap: 6 }}>
+                    {x.locked && <form action={unlockUser}><Hidden values={{ user_id: x.id }} /><button className="ghost sm">{t("Unlock")}</button></form>}
                     <Link className="btn ghost sm" href={`/users?reset=${x.id}`}>{t("Reset password")}</Link>
                     {x.id !== u.uid && (
                       <form action={setUserActive}>

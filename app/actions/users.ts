@@ -33,10 +33,23 @@ export async function resetPassword(fd: FormData) {
   if (pw.length < 4) fail(`${BACK}?reset=${uid}`, t("New password must be at least 4 characters"));
   const r = await q("UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id", [uid, await bcrypt.hash(pw, 10)]);
   if (r.length === 0) fail(BACK, t("That account does not exist"));
+  await unlock(uid);
   redirect(`${BACK}?saved=1&pwdone=${uid}`);
 }
 
 /** Disable = the person can no longer sign in and a session that is open stops at its next click. Nothing is deleted: enabling restores everything. */
+/** Clears the wrong-password count and any lock for this account. */
+async function unlock(uid: number) {
+  await q("DELETE FROM login_failures WHERE username = (SELECT lower(username) FROM users WHERE id = $1)", [uid]);
+}
+
+/** The owner lifts a lock at once, without waiting the 15 minutes. */
+export async function unlockUser(fd: FormData) {
+  await ownerAction();
+  await unlock(id(fd, "user_id")!);
+  redirect(`${BACK}?saved=1`);
+}
+
 export async function setUserActive(fd: FormData) {
   const { t } = await getT();
   const me = await ownerAction();
@@ -45,5 +58,6 @@ export async function setUserActive(fd: FormData) {
   if (!active && uid === me.uid) fail(BACK, t("You can't disable your own account"));
   const r = await q("UPDATE users SET active = $2 WHERE id = $1 RETURNING id", [uid, active]);
   if (r.length === 0) fail(BACK, t("That account does not exist"));
+  if (active) await unlock(uid);
   redirect(`${BACK}?saved=1`);
 }

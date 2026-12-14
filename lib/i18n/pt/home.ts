@@ -219,5 +219,8 @@ export const PT_HOME: Record<string, string> = {
   "Disable {name}? They can no longer sign in. Nothing is deleted.": "Desativar {name}? Deixa de poder iniciar sessão. Nada é apagado.",
   "You can't disable your own account": "Não pode desativar a sua própria conta",
   "Tell them to change it after their first sign-in: Team page, Change my password.": "Diga-lhes para a alterarem no primeiro início de sessão: página Equipa, Alterar a minha palavra-passe.",
+  "Locked": "Bloqueado",
+  "Unlock": "Desbloquear",
+  "Too many wrong passwords. Locked for a few minutes.": "Demasiadas palavras-passe erradas. Bloqueado durante alguns minutos.",
   "That account does not exist": "Essa conta não existe",
 };

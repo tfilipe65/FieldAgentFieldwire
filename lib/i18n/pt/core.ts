@@ -15,6 +15,8 @@ export const PT_CORE: Record<string, string> = {
   "Password": "Palavra-passe",
   "Sign in": "Entrar",
   "Signing in…": "A entrar…",
+  "Too many wrong tries. Try again in 1 minute.": "Demasiadas tentativas falhadas. Tente de novo dentro de 1 minuto.",
+  "Too many wrong tries. Try again in {n} minutes.": "Demasiadas tentativas falhadas. Tente de novo dentro de {n} minutos.",
   "Wrong username or password": "Utilizador ou palavra-passe incorretos",
   "Sign out": "Terminar sessão",
   // side menu
