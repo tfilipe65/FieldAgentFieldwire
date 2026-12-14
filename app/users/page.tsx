@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { q } from "@/lib/db";
-import { createUser, resetPassword, setUserActive, unlockUser } from "@/app/actions/users";
+import { createUser, deleteUser, resetPassword, setUserActive, unlockUser } from "@/app/actions/users";
 import { Avatar, Flash, Hidden, sv, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { TopBar } from "@/app/ui/TopBar";
@@ -61,6 +61,12 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
                         {x.active
                           ? <ConfirmButton className="ghost sm" message={t("Disable {name}? They can no longer sign in. Nothing is deleted.", { name: x.name })}>{t("Disable")}</ConfirmButton>
                           : <button className="ghost sm">{t("Enable")}</button>}
+                      </form>
+                    )}
+                    {!x.active && x.role !== "ADMIN" && (
+                      <form action={deleteUser}>
+                        <Hidden values={{ user_id: x.id }} />
+                        <ConfirmButton className="ghost sm" message={t("Delete {name} for good? They disappear from the account list and from every project team. What they wrote or uploaded stays, without their name. This cannot be undone.", { name: x.name })}>{t("Delete")}</ConfirmButton>
                       </form>
                     )}
                   </div>

@@ -222,5 +222,8 @@ export const PT_HOME: Record<string, string> = {
   "Locked": "Bloqueado",
   "Unlock": "Desbloquear",
   "Too many wrong passwords. Locked for a few minutes.": "Demasiadas palavras-passe erradas. Bloqueado durante alguns minutos.",
+  "Delete {name} for good? They disappear from the account list and from every project team. What they wrote or uploaded stays, without their name. This cannot be undone.": "Apagar {name} definitivamente? Deixa de aparecer na lista de contas e na equipa de todos os projetos. O que escreveu ou carregou fica, sem o nome. Não pode ser desfeito.",
+  "An account owner can't be deleted": "Uma conta de titular não pode ser apagada",
+  "Disable the account first, then delete it": "Desative primeiro a conta e depois apague-a",
   "That account does not exist": "Essa conta não existe",
 };

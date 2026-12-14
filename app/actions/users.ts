@@ -50,6 +50,20 @@ export async function unlockUser(fd: FormData) {
   redirect(`${BACK}?saved=1`);
 }
 
+/** Deletes a disabled account for good. What the person wrote, uploaded or created stays, without their name; their place on every team goes. */
+export async function deleteUser(fd: FormData) {
+  const { t } = await getT();
+  const me = await ownerAction();
+  const uid = id(fd, "user_id")!;
+  const x = await q1<{ role: string; active: boolean }>("SELECT role, active FROM users WHERE id = $1", [uid]);
+  if (!x) fail(BACK, t("That account does not exist"));
+  if (uid === me.uid || x.role === "ADMIN") fail(BACK, t("An account owner can't be deleted"));
+  if (x.active) fail(BACK, t("Disable the account first, then delete it"));
+  await unlock(uid);
+  await q("DELETE FROM users WHERE id = $1", [uid]);
+  redirect(`${BACK}?saved=1`);
+}
+
 export async function setUserActive(fd: FormData) {
   const { t } = await getT();
   const me = await ownerAction();
