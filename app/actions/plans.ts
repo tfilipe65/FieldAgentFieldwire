@@ -8,7 +8,8 @@ import { s, id, safeBack } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n/core";
-import { CAD_FILE, convertCad } from "@/lib/cad/convert";
+import { CAD_FILE } from "@/lib/cad/convert";
+import { convertCad } from "@/lib/cad/run";
 
 const KINDS = ["rect", "ellipse", "line", "arrow", "text", "pen"];
 const SHEET_TYPES = /^(image\/(png|jpe?g|webp|gif|svg\+xml)|application\/pdf)$/;

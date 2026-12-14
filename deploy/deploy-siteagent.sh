@@ -55,6 +55,8 @@ echo "== Installing and building (the live site keeps running)"
 cd "$NEW"
 export NEXT_TELEMETRY_DISABLED=1
 npm ci --include=dev --no-audit --no-fund
+# The DWG / DXF / DWFX converter runs as a process of its own: bundle it next to the app (cad-worker.cjs).
+node scripts/build-cad-worker.mjs
 # Webpack, not Turbopack: the server OS (glibc 2.28) cannot load Next's native compiler, and Turbopack needs it.
 npx next build --webpack
 [ -d "$NEW/.next" ] || die "The build produced no .next folder. The live version is untouched."

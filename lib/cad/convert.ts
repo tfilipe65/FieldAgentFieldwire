@@ -38,7 +38,10 @@ async function dxfToPdf(text: string, title: string): Promise<{ pdf: Uint8Array;
   const modelLayers = new Set(model.layers.map((l) => l.name));
   const visible = new Set(model.layers.filter((l) => !l.hidden).map((l) => l.name));
 
-  const sheets = all.layouts.filter((l) => l.viewports > 0 && l.sheet);
+  // A layout counts when it shows a fair part of the drawing; one that came out as little more than its frame (the viewport
+  // didn't bring the model in) would give an empty page, so the model itself is printed instead.
+  const modelPaths = model.paths.length;
+  const sheets = all.layouts.filter((l) => l.viewports > 0 && l.sheet && (l.drawing.paths.length >= 200 || l.drawing.paths.length * 20 >= modelPaths));
   if (sheets.length) {
     for (const l of sheets) {
       // The model's layers, plus the layout's own (title block, frame).
@@ -65,8 +68,11 @@ async function dxfToPdf(text: string, title: string): Promise<{ pdf: Uint8Array;
   return { pdf: out.bytes, pages: 1 };
 }
 
-/** The PDF for a DWG, DXF or DWFX file. Throws NO_CONVERTER for a DWG when the ODA converter isn't installed. */
-export async function convertCad(bytes: Buffer, fileName: string): Promise<{ pdf: Uint8Array; pages: number }> {
+/**
+ * The PDF for a DWG, DXF or DWFX file, made in this process (busy for seconds on a big drawing: the app uses run.ts, which
+ * does it in a process of its own). Throws NO_CONVERTER for a DWG when the ODA converter isn't installed.
+ */
+export async function convertCadHere(bytes: Buffer, fileName: string): Promise<{ pdf: Uint8Array; pages: number }> {
   const title = fileName.replace(/\.[^.]+$/, "");
   if (/\.dwfx$/i.test(fileName)) {
     const r = await dwfxToPdf(new Uint8Array(bytes), undefined, title);
