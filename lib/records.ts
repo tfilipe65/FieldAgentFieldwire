@@ -9,7 +9,7 @@ export type Note = { id: number; kind: "comment" | "official" | "event"; body: s
 
 export async function tradesOf(projectId: number): Promise<TradeOpt[]> {
   const rows = await q<{ id: number; name: string; company: string | null; active: boolean }>(
-    "SELECT id, name, company, active FROM trades WHERE project_id = $1 ORDER BY name, company", [projectId]);
+    "SELECT id, name, company, active FROM trades WHERE project_id = $1 ORDER BY sort_order, name, company", [projectId]);
   return rows.map((t) => ({ ...t, label: t.company ? `${t.name} · ${t.company}` : t.name }));
 }
 

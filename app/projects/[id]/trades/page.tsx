@@ -7,6 +7,7 @@ import { eur } from "@/lib/controls";
 import { addCommonTrades, deleteTrade, saveTrade } from "@/app/actions/trades";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { Flash, Hidden, type SP } from "@/app/ui/bits";
+import { SortableRows } from "./SortableRows";
 import { getT } from "@/lib/i18n/server";
 
 type Row = {
@@ -26,7 +27,7 @@ export default async function Trades({ params, searchParams }: { params: Promise
        (SELECT count(*)::int FROM changes c WHERE c.trade_id = t.id AND c.status IN ('draft','pending')) AS chg_open,
        (SELECT COALESCE(SUM(${CHANGE_AMOUNT}), 0) FROM changes c WHERE c.trade_id = t.id AND c.status = 'approved') AS chg_value,
        (SELECT count(*)::int FROM safety_entries x WHERE x.trade_id = t.id AND x.status = 'open') AS safety
-     FROM trades t WHERE t.project_id = $1 ORDER BY t.active DESC, t.name, t.company`, [p.id]);
+     FROM trades t WHERE t.project_id = $1 ORDER BY t.active DESC, t.sort_order, t.name, t.company`, [p.id]);
   const base = `/projects/${p.id}/trades`;
   const editId = Number(typeof sp.edit === "string" ? sp.edit : 0) || null;
   const editing = editId ? rows.find((r) => r.id === editId) : undefined;
@@ -53,10 +54,11 @@ export default async function Trades({ params, searchParams }: { params: Promise
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}><table className="t">
-            <thead><tr><th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open change events")}>{t("Changes")}</th><th className="n" title={t("Approved change orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
-            <tbody>
+            <thead><tr>{canEdit && <th style={{ width: 22 }}></th>}<th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open change events")}>{t("Changes")}</th><th className="n" title={t("Approved change orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
+            <SortableRows key={rows.map((r) => r.id).join()} projectId={p.id} ids={rows.map((r) => r.id)}>
               {rows.map((r) => (
-                <tr key={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
+                <tr key={r.id} data-row={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
+                  {canEdit && <td className="grip-cell"><span className="grip" data-grip={r.id} draggable title={t("Drag to change the order")}>⋮⋮</span></td>}
                   <td><Link href={`${base}/${r.id}`}><b>{r.name}</b></Link>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>{t("inactive")}</span>}</td>
                   <td>{r.company}</td>
                   <td className="small">{r.contact}{r.contact && (r.phone || r.email) && <br />}{r.phone}{r.phone && r.email && " · "}{r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}</td>
@@ -72,7 +74,7 @@ export default async function Trades({ params, searchParams }: { params: Promise
                   <td className="n">{canEdit && <Link className="btn ghost sm" href={`${base}?edit=${r.id}`}>{t("Edit")}</Link>}</td>
                 </tr>
               ))}
-            </tbody>
+            </SortableRows>
           </table></div>
         )}
       </div>

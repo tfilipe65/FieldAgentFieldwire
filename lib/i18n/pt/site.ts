@@ -25,6 +25,7 @@ export const PT_SITE: Record<string, string> = {
   "Download": "Transferir",
 
   // trades list
+  "Drag to change the order": "Arraste para mudar a ordem",
   "Who is doing what on this job": "Quem está a fazer o quê nesta obra",
   "+ Add trade": "+ Adicionar subempreiteiro",
   "No trades yet. Add the subcontractors and suppliers working on this project, so RFIs, submittals, changes and safety entries can point at them.": "Ainda não há subempreiteiros. Adicione os subempreiteiros e fornecedores que trabalham neste projeto, para que os pedidos de informação, submissões, alterações e registos de segurança possam referir-se a eles.",
