@@ -8,6 +8,7 @@
     "start": "next start -p 3350",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "deploy:server": "node scripts/deploy-server.mjs",
     "desktop:prepare": "node scripts/prepare-desktop.mjs",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build",
