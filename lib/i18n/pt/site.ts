@@ -25,6 +25,8 @@ export const PT_SITE: Record<string, string> = {
   "Download": "Transferir",
 
   // trades list
+  "Move up": "Subir",
+  "Move down": "Descer",
   "Drag to change the order": "Arraste para mudar a ordem",
   "Who is doing what on this job": "Quem está a fazer o quê nesta obra",
   "+ Add trade": "+ Adicionar subempreiteiro",

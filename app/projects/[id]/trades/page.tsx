@@ -57,8 +57,8 @@ export default async function Trades({ params, searchParams }: { params: Promise
             <thead><tr>{canEdit && <th style={{ width: 22 }}></th>}<th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open change events")}>{t("Changes")}</th><th className="n" title={t("Approved change orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
             <SortableRows key={rows.map((r) => r.id).join()} projectId={p.id} ids={rows.map((r) => r.id)}>
               {rows.map((r) => (
-                <tr key={r.id} data-row={r.id} style={r.active ? undefined : { opacity: 0.55 }}>
-                  {canEdit && <td className="grip-cell"><span className="grip" data-grip={r.id} draggable title={t("Drag to change the order")}>⋮⋮</span></td>}
+                <tr key={r.id} data-row={r.id} data-active={r.active} style={r.active ? undefined : { opacity: 0.55 }}>
+                  {canEdit && <td className="grip-cell"><span className="grip" data-grip={r.id} draggable title={t("Drag to change the order")}>⋮⋮</span><span className="movers"><button type="button" data-move="-1" data-for={r.id} aria-label={t("Move up")}>▲</button><button type="button" data-move="1" data-for={r.id} aria-label={t("Move down")}>▼</button></span></td>}
                   <td><Link href={`${base}/${r.id}`}><b>{r.name}</b></Link>{!r.active && <span className="chip" style={{ marginLeft: 6 }}>{t("inactive")}</span>}</td>
                   <td>{r.company}</td>
                   <td className="small">{r.contact}{r.contact && (r.phone || r.email) && <br />}{r.phone}{r.phone && r.email && " · "}{r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}</td>
