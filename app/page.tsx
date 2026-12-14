@@ -37,6 +37,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<SP>
               </form>
             )}
             <Link className="btn ghost" href="/meetings">{t("Production meetings")}{companyN > 0 && <b className="nbadge" style={{ marginLeft: 8 }}>{companyN}</b>}</Link>
+            {owner && <Link className="btn ghost" href="/users">{t("Users")}</Link>}
             {owner && <Link className="btn" href="/?new=1">{t("+ New project")}</Link>}
           </div>
         </div>

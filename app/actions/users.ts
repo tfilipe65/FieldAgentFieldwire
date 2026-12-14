@@ -1,0 +1,49 @@
+"use server";
+import { redirect } from "next/navigation";
+import bcrypt from "bcryptjs";
+import { q, q1 } from "@/lib/db";
+import { ownerAction } from "@/lib/auth";
+import { fail } from "@/lib/fail";
+import { s, id } from "@/lib/form";
+import { getT } from "@/lib/i18n/server";
+
+const BACK = "/users";
+
+/** A new account that belongs to no project yet; the owner adds the person to projects from each project's Team page. */
+export async function createUser(fd: FormData) {
+  const { t } = await getT();
+  await ownerAction();
+  const username = s(fd, "username")?.toLowerCase() ?? "";
+  const name = s(fd, "name") ?? username;
+  const pw = s(fd, "password") ?? "";
+  const back = BACK + "?add=1";
+  if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail(back, t("Username: 3 to 30 letters, numbers, dots or dashes"));
+  if (pw.length < 6) fail(back, t("Password must be at least 6 characters"));
+  if (await q1("SELECT 1 FROM users WHERE lower(username) = $1", [username])) fail(back, t("That username is already taken"));
+  await q("INSERT INTO users (username, name, password_hash) VALUES ($1,$2,$3)", [username, name, await bcrypt.hash(pw, 10)]);
+  redirect(`${BACK}?saved=1`);
+}
+
+/** The owner sets a new password for someone who forgot theirs. */
+export async function resetPassword(fd: FormData) {
+  const { t } = await getT();
+  await ownerAction();
+  const uid = id(fd, "user_id")!;
+  const pw = s(fd, "password") ?? "";
+  if (pw.length < 6) fail(`${BACK}?reset=${uid}`, t("New password must be at least 6 characters"));
+  const r = await q("UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id", [uid, await bcrypt.hash(pw, 10)]);
+  if (r.length === 0) fail(BACK, t("That account does not exist"));
+  redirect(`${BACK}?saved=1&pwdone=${uid}`);
+}
+
+/** Disable = the person can no longer sign in and a session that is open stops at its next click. Nothing is deleted: enabling restores everything. */
+export async function setUserActive(fd: FormData) {
+  const { t } = await getT();
+  const me = await ownerAction();
+  const uid = id(fd, "user_id")!;
+  const active = s(fd, "active") === "1";
+  if (!active && uid === me.uid) fail(BACK, t("You can't disable your own account"));
+  const r = await q("UPDATE users SET active = $2 WHERE id = $1 RETURNING id", [uid, active]);
+  if (r.length === 0) fail(BACK, t("That account does not exist"));
+  redirect(`${BACK}?saved=1`);
+}
