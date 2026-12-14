@@ -4,7 +4,7 @@ import { projectPage } from "@/lib/auth";
 import { q, q1 } from "@/lib/db";
 import { assignable, categories, locations, sheetsOf } from "@/lib/queries";
 import { dmy } from "@/lib/fmt";
-import { deleteSheet, saveSheet, uploadVersion } from "@/app/actions/plans";
+import { deleteSheet, deleteVersion, saveSheet, uploadVersion } from "@/app/actions/plans";
 import { Flash, Hidden, sv, href, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { getT } from "@/lib/i18n/server";
@@ -101,13 +101,14 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
             <h3>{t("Upload a new version")}</h3>
             <form action={uploadVersion} className="dropzone" style={{ marginBottom: 18 }}>
               <Hidden values={{ project_id: p.id, sheet_id: sheet.id }} />
-              <input type="file" name="file" accept="image/*,application/pdf" required />
+              <input type="file" name="file" accept="image/*,application/pdf,.dwg,.dxf,.dwfx" required />
               <input name="note" placeholder={t("What changed? (optional)")} style={{ flex: 1 }} />
               <button>{t("Upload version")}</button>
             </form>
             <h3>{t("Version history")}</h3>
             <table className="t" style={{ marginBottom: 18 }}>
-              <tbody>{versions.map((v) => <tr key={v.version_no}><td>v{v.version_no}</td><td>{dmy(v.uploaded_at.slice(0, 10))}</td><td>{v.name}</td><td className="muted">{v.note}</td></tr>)}</tbody>
+              <tbody>{versions.map((v) => <tr key={v.version_no}><td>v{v.version_no}</td><td>{dmy(v.uploaded_at.slice(0, 10))}</td><td>{v.name}</td><td className="muted">{v.note}</td>
+                {versions.length > 1 && <td className="n"><form action={deleteVersion}><Hidden values={{ project_id: p.id, sheet_id: sheet.id, version_no: v.version_no }} /><ConfirmButton className="ghost sm" message={t("Delete version v{n}? The file is removed for good.", { n: v.version_no })}>{t("Delete")}</ConfirmButton></form></td>}</tr>)}</tbody>
             </table>
             <form action={deleteSheet}>
               <Hidden values={{ project_id: p.id, id: sheet.id }} />

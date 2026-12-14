@@ -8,6 +8,7 @@ import { s, id, safeBack } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
 import { getT } from "@/lib/i18n/server";
 import type { TFn } from "@/lib/i18n/core";
+import { CAD_FILE, convertCad } from "@/lib/cad/convert";
 
 const KINDS = ["rect", "ellipse", "line", "arrow", "text", "pen"];
 const SHEET_TYPES = /^(image\/(png|jpe?g|webp|gif|svg\+xml)|application\/pdf)$/;
@@ -21,12 +22,27 @@ async function storeUpload(projectId: number, f: File, uid: number, name: string
   return r!.id;
 }
 
-function pickFile(fd: FormData, back: string, t: TFn) {
+/**
+ * The uploaded plan. A DWG, DXF or DWFX drawing is turned into a PDF here (every sheet a page), so everyone can open it
+ * without CAD software; the original isn't kept.
+ */
+async function pickFile(fd: FormData, back: string, t: TFn): Promise<File> {
   const f = fd.get("file");
   if (!f || typeof f !== "object" || !("arrayBuffer" in f) || f.size === 0) fail(back, t("Choose a plan file"));
-  if (!SHEET_TYPES.test(f.type)) fail(back, t("Plans can be PNG, JPG, WebP, SVG or PDF files"));
-  if (f.size > maxPlanMb() * 1024 * 1024) fail(back, t("That file is over {mb} MB", { mb: maxPlanMb() }));
-  return f as File;
+  const file = f as File;
+  if (file.size > maxPlanMb() * 1024 * 1024) fail(back, t("That file is over {mb} MB", { mb: maxPlanMb() }));
+  if (CAD_FILE.test(file.name)) {
+    try {
+      const { pdf } = await convertCad(Buffer.from(await file.arrayBuffer()), file.name);
+      return new File([pdf as BlobPart], file.name.replace(/\.[^.]+$/, "") + ".pdf", { type: "application/pdf" });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes("NO_CONVERTER")) fail(back, t("DWG files can't be read on this computer. Upload a DXF, a DWFX or a PDF instead."));
+      fail(back, t("This drawing could not be read: {why}", { why: msg }));
+    }
+  }
+  if (!SHEET_TYPES.test(file.type)) fail(back, t("Plans can be PNG, JPG, WebP, SVG, PDF, DWG, DXF or DWFX files"));
+  return file;
 }
 
 export async function createFolder(fd: FormData) {
@@ -49,7 +65,7 @@ export async function uploadSheet(fd: FormData) {
   const { u } = await projectAction(pid, "edit");
   const { t } = await getT();
   const back = `/projects/${pid}/plans`;
-  const f = pickFile(fd, back, t);
+  const f = await pickFile(fd, back, t);
   const number = s(fd, "number") ?? f.name.replace(/\.[^.]+$/, "").slice(0, 20);
   const title = s(fd, "title") ?? number;
   const fileId = await storeUpload(pid, f, u.uid, `${number} ${title}`, back, t);
@@ -67,7 +83,7 @@ export async function uploadVersion(fd: FormData) {
   const back = `/projects/${pid}/plans/${sid}`;
   const sheet = await q1<{ number: string; title: string }>("SELECT number, title FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]);
   if (!sheet) fail(back, t("Sheet not found"));
-  const f = pickFile(fd, back, t);
+  const f = await pickFile(fd, back, t);
   const fileId = await storeUpload(pid, f, u.uid, `${sheet.number} ${sheet.title}`, back, t);
   const v = await q1<{ n: number }>("SELECT COALESCE(MAX(version_no),0)+1 AS n FROM plan_versions WHERE sheet_id = $1", [sid]);
   await q("INSERT INTO plan_versions (sheet_id, version_no, file_id, note, uploaded_by) VALUES ($1,$2,$3,$4,$5)", [sid, v!.n, fileId, s(fd, "note"), u.uid]);
@@ -91,6 +107,8 @@ export async function deleteSheet(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const sid = id(fd, "id")!;
   const { u } = await projectAction(pid, "edit");
+  const sheet = await q1<{ number: string; title: string }>("SELECT number, title FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]);
+  if (!sheet) redirect(`/projects/${pid}/plans`); // not this project's sheet (or already gone): touch nothing
   const files = await q<{ id: number; stored_name: string }>(
     "SELECT f.id, f.stored_name FROM files f JOIN plan_versions v ON v.file_id = f.id WHERE v.sheet_id = $1", [sid]);
   await q("DELETE FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]); // pinned tasks keep existing, just unpinned (FK set null)
@@ -99,11 +117,32 @@ export async function deleteSheet(fd: FormData) {
     await q("DELETE FROM files WHERE id = $1", [f.id]);
     await removeFile(f.stored_name);
   }
-  await logActivity(pid, "plan", null, u.uid, "deleted plan", `Sheet ${sid}`);
+  await logActivity(pid, "plan", null, u.uid, "deleted plan", `${sheet.number} ${sheet.title}`);
   redirect(`/projects/${pid}/plans?saved=1`);
 }
 
-// ---------- markups & scale: called straight from the viewer ----------
+/** Remove one wrong version of a sheet (an upload by mistake). The sheet's last remaining version can't be removed: delete the sheet instead. */
+export async function deleteVersion(fd: FormData) {
+  const pid = id(fd, "project_id")!;
+  const sid = id(fd, "sheet_id")!;
+  const no = Number(fd.get("version_no"));
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const back = `/projects/${pid}/plans/${sid}`;
+  const sheet = await q1<{ number: string }>("SELECT number FROM plan_sheets WHERE id = $1 AND project_id = $2", [sid, pid]);
+  if (!sheet) redirect(`/projects/${pid}/plans`);
+  const count = await q1<{ n: number }>("SELECT count(*)::int AS n FROM plan_versions WHERE sheet_id = $1", [sid]);
+  if ((count?.n ?? 0) < 2) fail(back, t("A sheet needs at least one version. Delete the whole sheet instead."));
+  const v = await q1<{ file_id: number; stored_name: string }>(
+    "SELECT v.file_id, f.stored_name FROM plan_versions v JOIN files f ON f.id = v.file_id WHERE v.sheet_id = $1 AND v.version_no = $2", [sid, no]);
+  if (!v) redirect(back);
+  await q("DELETE FROM plan_versions WHERE sheet_id = $1 AND version_no = $2", [sid, no]);
+  await q("DELETE FROM files WHERE id = $1", [v.file_id]);
+  await removeFile(v.stored_name);
+  await logActivity(pid, "plan", sid, u.uid, "deleted plan version", `${sheet.number} v${no}`);
+  redirect(`${back}?saved=1`);
+}
+
 export async function addMarkup(projectId: number, sheetId: number, kind: string, data: Record<string, unknown>, color: string) {
   const { u } = await projectAction(projectId, "edit");
   const { t } = await getT();
