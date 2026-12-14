@@ -94,7 +94,7 @@ User=algbuild
 WorkingDirectory=/home/algbuild/siteagent
 EnvironmentFile=/home/algbuild/siteagent.env
 ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p ${PORT} -H 127.0.0.1
-Restart=on-failure
+Restart=always            # not on-failure: updates restart the app by stopping it cleanly (no sudo), systemd must start it again
 RestartSec=5
 KillSignal=SIGTERM
 TimeoutStopSec=30
@@ -242,7 +242,7 @@ find /home/algbuild/backups/siteagent -maxdepth 1 -type d -mtime +14 -exec rm -r
 ```
 Downtime: a few seconds (run at night). Restore: stop, empty `db/`, untar, start. Keep `budget-backups/` and `project-backups/` (the app writes them before destructive actions).
 
-**Updating.** New release: extract next to the live one, `npm ci --include=dev && npm run build`, stop the service, swap folders, start. New migrations run at start. Take the backup first; rollback = swap back + restore (an upgraded database is not readable by an older version).
+**Updating (done by Tony from his PC, no sudo, same as the Accounts Manager).** `npm run deploy:server` uploads the committed code, `~/deploy-siteagent.sh` builds it next to the live version, swaps the folders, stops the app with SIGTERM and systemd (`Restart=always`, required) starts it again, checks `http://127.0.0.1:3350/healthz`, and puts the previous version back (`~/siteagent-prev`) if it does not answer. The data folder and `/etc/siteagent.env` are never touched; new migrations run at start. Rollback by hand = swap `siteagent` and `siteagent-prev` and restart.
 
 **Desktop app on Tony's PC.** It runs its own embedded copy and database: after the cut-over, changes made there will **not** reach the server. Tony retires it (or points it at the web address in a later version). The two must not be used in parallel.
 
