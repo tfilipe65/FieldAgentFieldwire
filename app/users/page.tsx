@@ -76,7 +76,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
             <div className="stack">
               <label className="f"><span>{t("Full name")}</span><input name="name" required autoFocus /></label>
               <label className="f"><span>{t("Username")}</span><input name="username" required autoComplete="off" /></label>
-              <label className="f"><span>{t("Password (min 6)")}</span><input name="password" type="text" required autoComplete="off" /></label>
+              <label className="f"><span>{t("Password (min 4)")}</span><input name="password" type="text" required autoComplete="off" /></label>
+              <div className="muted small">{t("Tell them to change it after their first sign-in: Team page, Change my password.")}</div>
               <div className="row"><button>{t("Create user")}</button><Link className="btn ghost" href="/users">{t("Cancel")}</Link></div>
             </div>
           </form>
@@ -89,7 +90,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<SP
             <h2>{t("Reset password")}</h2>
             <p><b>{resetting.name}</b> <span className="muted">({resetting.username})</span></p>
             <div className="stack">
-              <label className="f"><span>{t("New password (min 6)")}</span><input name="password" type="text" required autoFocus autoComplete="off" /></label>
+              <label className="f"><span>{t("New password (min 4)")}</span><input name="password" type="text" required autoFocus autoComplete="off" /></label>
+              <div className="muted small">{t("Tell them to change it after their first sign-in: Team page, Change my password.")}</div>
               <div className="row"><button>{t("Set new password")}</button><Link className="btn ghost" href="/users">{t("Cancel")}</Link></div>
             </div>
           </form>

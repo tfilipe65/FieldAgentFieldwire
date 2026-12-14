@@ -74,7 +74,8 @@ export default async function Team({ params, searchParams }: { params: Promise<{
               <div className="fields">
                 <label className="f"><span>{tr("Full name")}</span><input name="name" /></label>
                 <label className="f"><span>{tr("Username")}</span><input name="username" autoComplete="off" /></label>
-                <label className="f"><span>{tr("Password (min 6)")}</span><input name="password" type="text" autoComplete="off" /></label>
+                <label className="f"><span>{tr("Password (min 4)")}</span><input name="password" type="text" autoComplete="off" /></label>
+                <div className="muted small" style={{ gridColumn: "1 / -1" }}>{tr("Tell them to change it after their first sign-in: Team page, Change my password.")}</div>
               </div>
               <label className="f"><span>{tr("Role on this project")}</span>
                 <select name="role" defaultValue="member">{ROLES.map((r) => <option key={r.key} value={r.key}>{tr(r.label)} — {tr(r.help)}</option>)}</select></label>
@@ -90,7 +91,7 @@ export default async function Team({ params, searchParams }: { params: Promise<{
             <h2>{tr("Change my password")}</h2>
             <div className="stack">
               <label className="f"><span>{tr("Current password")}</span><input name="current" type="password" required autoComplete="current-password" /></label>
-              <label className="f"><span>{tr("New password (min 6)")}</span><input name="new" type="password" required autoComplete="new-password" /></label>
+              <label className="f"><span>{tr("New password (min 4)")}</span><input name="new" type="password" required autoComplete="new-password" /></label>
               <div className="row"><button>{tr("Change password")}</button><Link className="btn ghost" href={base}>{tr("Cancel")}</Link></div>
             </div>
           </form>

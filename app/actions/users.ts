@@ -18,7 +18,7 @@ export async function createUser(fd: FormData) {
   const pw = s(fd, "password") ?? "";
   const back = BACK + "?add=1";
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail(back, t("Username: 3 to 30 letters, numbers, dots or dashes"));
-  if (pw.length < 6) fail(back, t("Password must be at least 6 characters"));
+  if (pw.length < 4) fail(back, t("Password must be at least 4 characters"));
   if (await q1("SELECT 1 FROM users WHERE lower(username) = $1", [username])) fail(back, t("That username is already taken"));
   await q("INSERT INTO users (username, name, password_hash) VALUES ($1,$2,$3)", [username, name, await bcrypt.hash(pw, 10)]);
   redirect(`${BACK}?saved=1`);
@@ -30,7 +30,7 @@ export async function resetPassword(fd: FormData) {
   await ownerAction();
   const uid = id(fd, "user_id")!;
   const pw = s(fd, "password") ?? "";
-  if (pw.length < 6) fail(`${BACK}?reset=${uid}`, t("New password must be at least 6 characters"));
+  if (pw.length < 4) fail(`${BACK}?reset=${uid}`, t("New password must be at least 4 characters"));
   const r = await q("UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id", [uid, await bcrypt.hash(pw, 10)]);
   if (r.length === 0) fail(BACK, t("That account does not exist"));
   redirect(`${BACK}?saved=1&pwdone=${uid}`);

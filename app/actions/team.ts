@@ -23,7 +23,7 @@ export async function addMember(fd: FormData) {
     const name = s(fd, "name") ?? username;
     const pw = s(fd, "password") ?? "";
     if (!/^[a-z0-9._-]{3,30}$/.test(username)) fail(back + "?add=1", t("Username: 3 to 30 letters, numbers, dots or dashes"));
-    if (pw.length < 6) fail(back + "?add=1", t("Password must be at least 6 characters"));
+    if (pw.length < 4) fail(back + "?add=1", t("Password must be at least 4 characters"));
     if (await q1("SELECT 1 FROM users WHERE lower(username) = $1", [username])) fail(back + "?add=1", t("That username is already taken"));
     uid = (await q1<{ id: number }>("INSERT INTO users (username, name, password_hash) VALUES ($1,$2,$3) RETURNING id", [username, name, await bcrypt.hash(pw, 10)]))!.id;
   }
@@ -66,7 +66,7 @@ export async function changeMyPassword(fd: FormData) {
   const row = await q1<{ password_hash: string }>("SELECT password_hash FROM users WHERE id = $1", [u.uid]);
   const next = s(fd, "new") ?? "";
   if (!row || !(await bcrypt.compare(s(fd, "current") ?? "", row.password_hash))) fail(back + "?pw=1", t("Current password is wrong"));
-  if (next.length < 6) fail(back + "?pw=1", t("New password must be at least 6 characters"));
+  if (next.length < 4) fail(back + "?pw=1", t("New password must be at least 4 characters"));
   await q("UPDATE users SET password_hash = $2 WHERE id = $1", [u.uid, await bcrypt.hash(next, 10)]);
   redirect(`${back}?saved=1`);
 }

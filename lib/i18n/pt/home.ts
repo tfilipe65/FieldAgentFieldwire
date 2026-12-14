@@ -99,12 +99,12 @@ export const PT_HOME: Record<string, string> = {
   "Someone who already has an account": "Alguém que já tem conta",
   "…or create a new account for them:": "…ou crie uma conta nova para essa pessoa:",
   "Full name": "Nome completo",
-  "Password (min 6)": "Palavra-passe (mín. 6)",
+  "Password (min 4)": "Palavra-passe (mín. 4)",
   "Role on this project": "Função neste projeto",
   "Add to project": "Adicionar ao projeto",
   "Change password": "Alterar palavra-passe",
   "Current password": "Palavra-passe atual",
-  "New password (min 6)": "Nova palavra-passe (mín. 6)",
+  "New password (min 4)": "Nova palavra-passe (mín. 4)",
 
   // messages
   "Project chat, plus everything said on tasks": "Conversa do projeto, mais tudo o que é dito nas tarefas",
@@ -167,14 +167,14 @@ export const PT_HOME: Record<string, string> = {
   "A category needs a name": "A categoria precisa de um nome",
   // actions: team
   "Username: 3 to 30 letters, numbers, dots or dashes": "Utilizador: 3 a 30 letras, números, pontos ou hífenes",
-  "Password must be at least 6 characters": "A palavra-passe deve ter pelo menos 6 caracteres",
+  "Password must be at least 4 characters": "A palavra-passe deve ter pelo menos 4 caracteres",
   "That username is already taken": "Esse nome de utilizador já está em uso",
   "Pick a person or create a new account": "Escolha uma pessoa ou crie uma conta nova",
   "Unknown role": "Função desconhecida",
   "You can't remove your own admin role": "Não pode remover a sua própria função de administrador",
   "You can't remove yourself": "Não se pode remover a si próprio",
   "Current password is wrong": "A palavra-passe atual está errada",
-  "New password must be at least 6 characters": "A nova palavra-passe deve ter pelo menos 6 caracteres",
+  "New password must be at least 4 characters": "A nova palavra-passe deve ter pelo menos 4 caracteres",
   // actions: files
   "Choose at least one file": "Escolha pelo menos um ficheiro",
   "{name} is over the {mb} MB limit": "{name} excede o limite de {mb} MB",
@@ -218,5 +218,6 @@ export const PT_HOME: Record<string, string> = {
   "Enable": "Ativar",
   "Disable {name}? They can no longer sign in. Nothing is deleted.": "Desativar {name}? Deixa de poder iniciar sessão. Nada é apagado.",
   "You can't disable your own account": "Não pode desativar a sua própria conta",
+  "Tell them to change it after their first sign-in: Team page, Change my password.": "Diga-lhes para a alterarem no primeiro início de sessão: página Equipa, Alterar a minha palavra-passe.",
   "That account does not exist": "Essa conta não existe",
 };
