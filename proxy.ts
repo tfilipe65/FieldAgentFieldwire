@@ -5,8 +5,10 @@ import { BRAND } from "@/lib/brand";
 // Everything except the login page needs a signed-in session cookie.
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  // the login page and the logo it shows (also the browser tab icon) are open to everyone
-  if (pathname === "/login" || pathname.startsWith("/api/offsider/") || pathname === "/logo.png" || pathname === "/icon.png" || pathname.startsWith("/_preview/")) return NextResponse.next();
+  // the login page and the logo it shows (also the browser tab icon) are open to everyone, and so are the files a
+  // browser needs to offer "Install app" (manifest, its icons, the service worker): they hold no data
+  if (pathname === "/login" || pathname.startsWith("/api/offsider/") || pathname === "/logo.png" || pathname === "/icon.png" || pathname.startsWith("/_preview/")
+    || pathname === "/manifest.webmanifest" || pathname === "/sw.js" || pathname === "/apple-icon.png" || pathname === "/pwa-192.png" || pathname === "/pwa-512.png") return NextResponse.next();
   const token = req.cookies.get(BRAND.cookie)?.value;
   let ok = false;
   if (token) {
