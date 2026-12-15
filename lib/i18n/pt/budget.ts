@@ -77,6 +77,8 @@ export const PT_BUDGET: Record<string, string> = {
   "budget modification": "variação ao orçamento",
   "removed budget modification": "removeu variação ao orçamento",
   "added cost": "adicionou custo",
+  "edited cost": "alterou custo",
+  "Edit cost": "Editar custo",
   "removed cost": "removeu custo",
   "imported budget": "importou orçamento",
   // import

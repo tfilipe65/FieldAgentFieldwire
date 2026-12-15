@@ -153,6 +153,22 @@ export async function addCostEntry(fd: FormData) {
   redirect(`${base(pid)}?tab=costs&saved=1`);
 }
 
+/** Changes a cost already entered (budget line, type, date, who, description, amount). The change is logged with what it was before. */
+export async function saveCostEntry(fd: FormData) {
+  const pid = id(fd, "project_id")!, cid = id(fd, "id")!;
+  const { u } = await projectAction(pid, "edit");
+  const { t } = await getT();
+  const back = `${base(pid)}?tab=costs&editcost=${cid}`;
+  const line = id(fd, "line_id"), amount = await parseMoney(s(fd, "amount")), desc = s(fd, "description"), kind = KINDS.includes(s(fd, "kind") ?? "") ? s(fd, "kind")! : "direct";
+  if (!line || amount === null || !desc) fail(back, t("A cost needs a budget line, a description and an amount"));
+  const row = await q1<{ code: string }>("SELECT code FROM budget_lines WHERE id = $1 AND project_id = $2", [line, pid]);
+  const old = await q1<{ description: string; amount: number; code: string }>("SELECT e.description, e.amount, b.code FROM cost_entries e JOIN budget_lines b ON b.id = e.line_id WHERE e.id = $1 AND e.project_id = $2", [cid, pid]);
+  if (!row || !old) fail(back, t("A cost needs a budget line, a description and an amount"));
+  await q("UPDATE cost_entries SET line_id=$3, kind=$4, description=$5, party=$6, amount=$7, entry_date=COALESCE($8::date, entry_date) WHERE id=$1 AND project_id=$2", [cid, pid, line, kind, desc, s(fd, "party"), amount, s(fd, "entry_date")]);
+  await logActivity(pid, "budget", line, u.uid, "edited cost", `${row!.code} ${desc}: ${amount} (was ${old!.code} ${old!.description}: ${Number(old!.amount)})`);
+  redirect(`${base(pid)}?tab=costs&saved=1`);
+}
+
 export async function deleteCostEntry(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "admin");

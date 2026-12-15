@@ -4,7 +4,7 @@ import { q } from "@/lib/db";
 import { budgetRows, sumRows, type BudgetRow } from "@/lib/budget";
 import { dmy, dt, today } from "@/lib/fmt";
 import { eur } from "@/lib/controls";
-import { addBudgetLine, addBudgetMod, clearBudget, addCostEntry, deleteBudgetLine, deleteBudgetMod, deleteCostEntry, saveBudgetLine, transferBudget } from "@/app/actions/budget";
+import { addBudgetLine, addBudgetMod, clearBudget, addCostEntry, deleteBudgetLine, deleteBudgetMod, deleteCostEntry, saveBudgetLine, saveCostEntry, transferBudget } from "@/app/actions/budget";
 import { PrintButton } from "@/app/ui/PrintButton";
 import { LineToggle } from "@/app/ui/LineToggle";
 import { TypeToConfirm } from "@/app/ui/TypeToConfirm";
@@ -43,6 +43,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
   const inboxN = isAdmin ? ((await q<{ n: number }>("SELECT count(*)::int AS n FROM budget_inbox WHERE handled_at IS NULL"))[0]?.n ?? 0) : 0;
   const editing = isAdmin && sv(sp, "edit") ? rows.find((r) => r.id === Number(sv(sp, "edit"))) : undefined;
   const newKind = canEdit ? sv(sp, "new") : "";
+  const editingCost = canEdit && sv(sp, "editcost") ? costs.find((c) => c.id === Number(sv(sp, "editcost"))) : undefined;
   const t0 = today();
   const lineOptions = () => rows.map((r) => <option key={r.id} value={r.id}>{r.code} {r.description}</option>);
   const tabs: [string, string, number | null][] = [["budget", t("Budget"), null], ["mods", t("Variations"), mods.length], ["costs", t("Costs"), costs.length], ["history", t("Change history"), null]];
@@ -145,7 +146,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
               <tr key={x.id}>
                 <td>{dmy(x.entry_date)}</td><td className="small">{t(KINDS.find(([k]) => k === x.kind)?.[1] ?? x.kind)}</td><td><b>{x.code}</b></td><td>{x.party}</td><td>{x.description}</td>
                 <td className="n">{m(Number(x.amount))}</td>
-                <td className="n">{isAdmin && <form action={deleteCostEntry}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={t("Remove this cost?")}>{t("remove")}</ConfirmButton></form>}</td>
+                <td className="n" style={{ whiteSpace: "nowrap" }}>{canEdit && <Link className="small noprint" style={{ marginRight: 10 }} href={`${base}?tab=costs&editcost=${x.id}`}>{t("edit")}</Link>}{isAdmin && <form action={deleteCostEntry} style={{ display: "inline" }}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={t("Remove this cost?")}>{t("remove")}</ConfirmButton></form>}</td>
               </tr>))}</tbody>
           </table>
         ))}
@@ -226,18 +227,18 @@ export default async function Budget({ params, searchParams }: { params: Promise
         </div></div>
       )}
 
-      {canEdit && newKind === "cost" && (
+      {canEdit && (newKind === "cost" || editingCost) && (
         <div className="modal-bg"><div className="modal narrow">
-          <form action={addCostEntry}>
-            <Hidden values={{ project_id: p.id }} />
-            <h2>{t("Add a cost")}</h2>
+          <form action={editingCost ? saveCostEntry : addCostEntry}>
+            <Hidden values={{ project_id: p.id, id: editingCost?.id }} />
+            <h2>{editingCost ? t("Edit cost") : t("Add a cost")}</h2>
             <div className="fields">
-              <label className="f wide"><span>{t("Budget line")}</span><select name="line_id" required defaultValue="">{<option value="" disabled>{t("Choose a line")}</option>}{lineOptions()}</select></label>
-              <label className="f"><span>{t("Type")}</span><select name="kind" defaultValue="committed">{KINDS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
-              <label className="f"><span>{t("Date")}</span><input type="date" name="entry_date" defaultValue={t0} /></label>
-              <label className="f wide"><span>{t("Subcontractor / supplier")}</span><input name="party" /></label>
-              <label className="f wide"><span>{t("Description")}</span><input name="description" required placeholder={t("Subcontract, order, invoice...")} /></label>
-              <label className="f"><span>{t("Amount (€)")}</span><input name="amount" inputMode="decimal" required /></label>
+              <label className="f wide"><span>{t("Budget line")}</span><select name="line_id" required defaultValue={editingCost?.line_id ?? ""}>{<option value="" disabled>{t("Choose a line")}</option>}{lineOptions()}</select></label>
+              <label className="f"><span>{t("Type")}</span><select name="kind" defaultValue={editingCost?.kind ?? "committed"}>{KINDS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select></label>
+              <label className="f"><span>{t("Date")}</span><input type="date" name="entry_date" defaultValue={editingCost ? String(editingCost.entry_date).slice(0, 10) : t0} /></label>
+              <label className="f wide"><span>{t("Subcontractor / supplier")}</span><input name="party" defaultValue={editingCost?.party ?? ""} /></label>
+              <label className="f wide"><span>{t("Description")}</span><input name="description" required defaultValue={editingCost?.description} placeholder={t("Subcontract, order, invoice...")} /></label>
+              <label className="f"><span>{t("Amount (€)")}</span><input name="amount" inputMode="decimal" required defaultValue={editingCost ? Number(editingCost.amount) : ""} /></label>
             </div>
             <div className="muted small" style={{ marginTop: 6 }}>{t("Committed = subcontracts and orders agreed. Direct = paid or invoiced without a subcontract. Pending = changes to those costs not agreed yet. All net of IVA.")}</div>
             <div className="row" style={{ marginTop: 14 }}><button>{t("Save")}</button><Link className="btn ghost" href={`${base}?tab=costs`}>{t("Cancel")}</Link></div>
