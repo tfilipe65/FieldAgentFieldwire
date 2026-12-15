@@ -54,7 +54,7 @@ export default async function Trades({ params, searchParams }: { params: Promise
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}><table className="t">
-            <thead><tr>{canEdit && <th style={{ width: 22 }}></th>}<th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open change events")}>{t("Changes")}</th><th className="n" title={t("Approved change orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
+            <thead><tr>{canEdit && <th style={{ width: 22 }}></th>}<th>{t("Trade")}</th><th>{t("Company")}</th><th>{t("Contact")}</th><th>{t("Licence")}</th><th>{t("Insurance until")}</th><th className="n" title={t("Open RFIs")}>RFIs</th><th className="n" title={t("Open submittals")}>{t("Subm.")}</th><th className="n" title={t("Open variation events")}>{t("Changes")}</th><th className="n" title={t("Approved variation orders")}>{t("Approved")}</th><th className="n" title={t("Open safety items")}>{t("Safety")}</th><th></th></tr></thead>
             <SortableRows key={rows.map((r) => r.id).join()} projectId={p.id} ids={rows.map((r) => r.id)}>
               {rows.map((r) => (
                 <tr key={r.id} data-row={r.id} data-active={r.active} style={r.active ? undefined : { opacity: 0.55 }}>

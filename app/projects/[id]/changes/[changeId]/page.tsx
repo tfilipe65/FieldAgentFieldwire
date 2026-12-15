@@ -47,12 +47,12 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
     <>
       <div className="page-head">
         <Link href={locked ? `${base}?tab=orders` : base} className="muted">‹ {t("Variations")}</Link>
-        <h1><span className="muted">{c.co_number ? `CO ${c.co_number} · ` : ""}CE {c.number}</span> {c.title}</h1>
+        <h1><span className="muted">{c.co_number ? `VO ${c.co_number} · ` : ""}VE {c.number}</span> {c.title}</h1>
         <OptBadge list={CHANGE_STATUSES} k={c.status} />
         {canEdit && (
           <div className="row" style={{ marginLeft: "auto" }}>
             {c.status === "draft" && go("pending", t("Submit for approval"), "")}
-            {c.status === "pending" && isAdmin && <>{go("approved", t("Approve as change order"), "")}{go("rejected", t("Reject"))}</>}
+            {c.status === "pending" && isAdmin && <>{go("approved", t("Approve as variation order"), "")}{go("rejected", t("Reject"))}</>}
             {c.status === "pending" && !isAdmin && <span className="muted small">{t("Waiting for a project admin to approve")}</span>}
             {(c.status === "approved" || c.status === "rejected" || c.status === "void") && go("draft", t("Reopen as draft"))}
             {c.status !== "void" && c.status !== "approved" && go("void", t("Void"))}
@@ -73,7 +73,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
                 </form>
               ) : (
                 <div className="stack">
-                  {locked && <div className="muted small">{t("This change order is approved and locked. Reopen it as a draft to edit.")}</div>}
+                  {locked && <div className="muted small">{t("This variation order is approved and locked. Reopen it as a draft to edit.")}</div>}
                   <div style={{ whiteSpace: "pre-wrap" }}>{c.description || <span className="muted">{t("No description.")}</span>}</div>
                   <dl className="kv">
                     <dt>{t("Reason")}</dt><dd>{reason}</dd><dt>{t("Scope")}</dt><dd>{scope}</dd><dt>{t("Trade")}</dt><dd>{trade ?? "—"}</dd>
@@ -128,7 +128,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
                   </select>
                   <input name="body" placeholder={t("Reason or comment (optional)")} />
                   <div><button className="ghost">{t("Update status")}</button></div>
-                  <div className="muted small">{t("Approving makes it a numbered change order and locks it; reopen it as a draft to edit.")}</div>
+                  <div className="muted small">{t("Approving makes it a numbered variation order and locks it; reopen it as a draft to edit.")}</div>
                 </form>
               </div>
             )}
@@ -145,7 +145,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
             <div className="card"><h2>{t("Attachments")}</h2><Attachments projectId={p.id} type="change" recordId={c.id} files={files} back={here} canEdit={canEdit} /></div>
             {canEdit && (
               <form action={deleteChange}><Hidden values={{ project_id: p.id, id: c.id }} />
-                <ConfirmButton className="link muted small" message={t("Delete this change and its attachments for good?")}>{t("Delete this change")}</ConfirmButton></form>
+                <ConfirmButton className="link muted small" message={t("Delete this variation and its attachments for good?")}>{t("Delete this variation")}</ConfirmButton></form>
             )}
           </div>
         </div>

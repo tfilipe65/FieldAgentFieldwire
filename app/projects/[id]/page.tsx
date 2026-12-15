@@ -76,7 +76,7 @@ export default async function Overview({ params }: { params: Promise<{ id: strin
           <Link href={`${base}/submittals`} className="kpi" style={{ "--c": "#f5a524", textDecoration: "none" } as React.CSSProperties}>
             <span className="muted small">{t("Submittals in review")}</span><b>{ctl.subs}</b><span className={`small ${ctl.subs_late ? "overdue" : "muted"}`}>{ctl.subs_late ? t("{n} overdue", { n: ctl.subs_late }) : t("none overdue")}</span></Link>
           <Link href={`${base}/changes`} className="kpi" style={{ "--c": "#e8801f", textDecoration: "none" } as React.CSSProperties}>
-            <span className="muted small">{t("Changes pending")}</span><b>{ctl.pending}</b><span className="muted small">{t("{amount} approved", { amount: eur(ctl.approved, tag) })}</span></Link>
+            <span className="muted small">{t("Variations pending")}</span><b>{ctl.pending}</b><span className="muted small">{t("{amount} approved", { amount: eur(ctl.approved, tag) })}</span></Link>
           <Link href={`${base}/safety`} className="kpi" style={{ "--c": "#e5484d", textDecoration: "none" } as React.CSSProperties}>
             <span className="muted small">{t("Open safety items")}</span><b>{ctl.safety}</b></Link>
           <Link href={`${base}/weather`} className="kpi" style={{ "--c": "#4f8fd8", textDecoration: "none" } as React.CSSProperties}>

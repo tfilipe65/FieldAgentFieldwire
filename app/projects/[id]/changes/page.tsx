@@ -49,22 +49,22 @@ export default async function Changes({ params, searchParams }: { params: Promis
       <div className="page-head">
         <h1>{t("Variations")}</h1>
         <div className="tabs">
-          <Link href={base} className={tab === "events" ? "on" : ""}>{t("Change events")}</Link>
-          <Link href={`${base}?tab=orders`} className={tab === "orders" ? "on" : ""}>{t("Change orders")}</Link>
+          <Link href={base} className={tab === "events" ? "on" : ""}>{t("Variation events")}</Link>
+          <Link href={`${base}?tab=orders`} className={tab === "orders" ? "on" : ""}>{t("Variation orders")}</Link>
         </div>
-        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>{t("+ New change event")}</Link>}
+        {canEdit && <Link className="btn" href={href(base, sp, { new: "1" })}>{t("+ New variation event")}</Link>}
       </div>
       <div className="main">
         <Flash sp={sp} ok="Done." />
         <div className="sum">
-          <Link href={`${base}?tab=orders`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Approved change orders")}</span><b>{eur(tot("approved").amount, tag)}</b><span className="muted small">{t("{n} orders · {days} days", { n: tot("approved").n, days: tot("approved").days })}</span></Link>
+          <Link href={`${base}?tab=orders`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Approved variation orders")}</span><b>{eur(tot("approved").amount, tag)}</b><span className="muted small">{t("{n} orders · {days} days", { n: tot("approved").n, days: tot("approved").days })}</span></Link>
           <Link href={`${base}?status=pending`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Pending approval")}</span><b>{eur(tot("pending").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("pending").n })}</span></Link>
           <Link href={`${base}?status=draft`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Drafts")}</span><b>{eur(tot("draft").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("draft").n })}</span></Link>
           <Link href={`${base}?status=rejected`} style={{ color: "inherit", textDecoration: "none" }}><span className="muted small">{t("Rejected")}</span><b>{eur(tot("rejected").amount, tag)}</b><span className="muted small">{t("{n} events", { n: tot("rejected").n })}</span></Link>
         </div>
         <AutoForm className="filters">
           <input type="hidden" name="tab" value={tab} />
-          <input className="search" type="search" name="q" defaultValue={search} placeholder={t("Search changes")} />
+          <input className="search" type="search" name="q" defaultValue={search} placeholder={t("Search variations")} />
           {tab === "events" && (
             <select name="status" defaultValue={status}>
               <option value="">{t("Needs action (draft and pending)")}</option>
@@ -76,7 +76,7 @@ export default async function Changes({ params, searchParams }: { params: Promis
           {(sp.q || sp.status || sp.trade) && <Link className="btn ghost sm" href={href(base, {}, { tab })}>{t("Clear")}</Link>}
         </AutoForm>
         {rows.length === 0 ? (
-          <div className="empty">{tab === "orders" ? t("No approved change orders yet. Approve a change event and it becomes a numbered change order.") : t("No change events here. Raise one when something may change the price or the programme.")}</div>
+          <div className="empty">{tab === "orders" ? t("No approved variation orders yet. Approve a variation event and it becomes a numbered variation order.") : t("No variation events here. Raise one when something may change the price or the programme.")}</div>
         ) : (
           <table className="t">
             <thead><tr>{tab === "orders" && <th>CO</th>}<th>CE</th><th>{t("Title")}</th><th>{t("Status")}</th><th>{t("Reason")}</th><th>{t("Scope")}</th><th>{t("Trade")}</th><th className="n">{t("Amount")}</th><th className="n">{t("Days")}</th><th>{tab === "orders" ? t("Approved") : t("Decision due")}</th></tr></thead>
@@ -105,9 +105,9 @@ export default async function Changes({ params, searchParams }: { params: Promis
         <div className="modal-bg">
           <form action={createChange} className="modal">
             <Hidden values={{ project_id: p.id }} />
-            <h2>{t("New change event")}</h2>
+            <h2>{t("New variation event")}</h2>
             <ChangeFields projectId={p.id} trades={trades} rfis={rfis} />
-            <div className="row" style={{ marginTop: 14 }}><button>{t("Create change event")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{t("Cancel")}</Link></div>
+            <div className="row" style={{ marginTop: 14 }}><button>{t("Create variation event")}</button><Link className="btn ghost" href={href(base, sp, { new: null })}>{t("Cancel")}</Link></div>
           </form>
         </div>
       )}

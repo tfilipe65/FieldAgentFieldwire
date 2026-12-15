@@ -119,7 +119,7 @@ export default async function RfiPage({ params, searchParams }: { params: Promis
             {changes.length > 0 && (
               <div className="card">
                 <h2>{t("Linked changes")}</h2>
-                {changes.map((c) => <div key={c.id}><Link href={`/projects/${p.id}/changes/${c.id}`}>CE {c.number} {c.title}</Link> <span className="muted small">{eur(c.amount, tag)}</span></div>)}
+                {changes.map((c) => <div key={c.id}><Link href={`/projects/${p.id}/changes/${c.id}`}>VE {c.number} {c.title}</Link> <span className="muted small">{eur(c.amount, tag)}</span></div>)}
               </div>
             )}
             {canEdit && (

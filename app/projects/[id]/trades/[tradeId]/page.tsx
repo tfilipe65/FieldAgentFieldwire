@@ -94,9 +94,9 @@ export default async function TradePage({ params, searchParams }: { params: Prom
               <h3 className="small muted" style={{ margin: "12px 0 4px" }}>{tr("Submittals · {n}", { n: subs.length })}</h3>
               {subs.length === 0 ? <div className="muted small">{tr("None.")}</div> : <table className="t"><tbody>{subs.map((r) => (
                 <tr key={r.id}><td className="muted">SUB {r.number}{r.revision > 0 && `.${r.revision}`}</td><td><Link href={`/projects/${p.id}/submittals/${r.id}`}><b>{r.title}</b></Link></td><td><OptBadge list={SUBMITTAL_STATUSES} k={r.status} /></td></tr>))}</tbody></table>}
-              <h3 className="small muted" style={{ margin: "12px 0 4px" }}>{tr("Changes · {n}", { n: changes.length })}</h3>
+              <h3 className="small muted" style={{ margin: "12px 0 4px" }}>{tr("Variations · {n}", { n: changes.length })}</h3>
               {changes.length === 0 ? <div className="muted small">{tr("None.")}</div> : <table className="t"><tbody>{changes.map((r) => (
-                <tr key={r.id}><td className="muted">{r.co_number ? `CO ${r.co_number}` : `CE ${r.number}`}</td><td><Link href={`/projects/${p.id}/changes/${r.id}`}><b>{r.title}</b></Link></td><td><OptBadge list={CHANGE_STATUSES} k={r.status} /></td><td className="n">{Number(r.amount) ? eur(Number(r.amount), tag) : ""}</td></tr>))}</tbody></table>}
+                <tr key={r.id}><td className="muted">{r.co_number ? `VO ${r.co_number}` : `VE ${r.number}`}</td><td><Link href={`/projects/${p.id}/changes/${r.id}`}><b>{r.title}</b></Link></td><td><OptBadge list={CHANGE_STATUSES} k={r.status} /></td><td className="n">{Number(r.amount) ? eur(Number(r.amount), tag) : ""}</td></tr>))}</tbody></table>}
               <h3 className="small muted" style={{ margin: "12px 0 4px" }}>{tr("Safety · {n}", { n: safety.length })}</h3>
               {safety.length === 0 ? <div className="muted small">{tr("None.")}</div> : <table className="t"><tbody>{safety.map((r) => (
                 <tr key={r.id}><td className="muted">{dmy(r.entry_date)}</td><td><Link href={`/projects/${p.id}/safety?edit=${r.id}`}><b>{r.title}</b></Link></td><td className="small">{tr(optOf(SAFETY_KINDS, r.kind).label)}</td><td>{r.status === "open" ? <Badge label="Open" color="#e5484d" /> : <span className="muted small">{tr("Closed")}</span>}</td></tr>))}</tbody></table>}
@@ -124,8 +124,8 @@ export default async function TradePage({ params, searchParams }: { params: Prom
               <dl className="kv">
                 <dt>{tr("Open RFIs")}</dt><dd>{rfis.filter((r) => r.status === "open").length}</dd>
                 <dt>{tr("Open submittals")}</dt><dd>{subs.filter((r) => ["draft", "open", "in_review", "revise"].includes(r.status)).length}</dd>
-                <dt>{tr("Approved changes")}</dt><dd>{approved ? eur(approved, tag) : "—"}</dd>
-                <dt>{tr("Changes pending")}</dt><dd>{pending ? eur(pending, tag) : "—"}</dd>
+                <dt>{tr("Approved variations")}</dt><dd>{approved ? eur(approved, tag) : "—"}</dd>
+                <dt>{tr("Variations pending")}</dt><dd>{pending ? eur(pending, tag) : "—"}</dd>
                 <dt>{tr("Open safety items")}</dt><dd>{safety.filter((r) => r.status === "open").length}</dd>
                 <dt>{tr("Documents")}</dt><dd>{docs.length}</dd>
               </dl>

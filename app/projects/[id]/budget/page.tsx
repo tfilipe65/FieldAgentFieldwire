@@ -143,7 +143,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
             ].sort((a, b) => b.date.localeCompare(a.date)).map(({ key, mod: x, co }) => co ? (
               <tr key={key}>
                 <td>{dmy(co.d)}</td><td><b>{co.code}</b></td>
-                <td>{co.description}<Link className="chip" style={{ marginLeft: 6, textDecoration: "none" }} href={`/projects/${p.id}/changes/${co.id}`}>{co.co_number ? `CO #${co.co_number}` : t("Approved")}</Link></td>
+                <td>{co.description}<Link className="chip" style={{ marginLeft: 6, textDecoration: "none" }} href={`/projects/${p.id}/changes/${co.id}`}>{co.co_number ? `VO #${co.co_number}` : t("Approved")}</Link></td>
                 <td className="n">{m(Number(co.amount))}</td><td className="small">{co.title}</td><td className="small">{co.by}</td><td></td>
               </tr>
             ) : x && (

@@ -19,7 +19,7 @@ export async function createChange(fd: FormData) {
   const pid = id(fd, "project_id")!;
   const { u } = await projectAction(pid, "edit");
   const f = fields(fd);
-  if (!f[0]) fail(`/projects/${pid}/changes?new=1`, t("A change needs a title"));
+  if (!f[0]) fail(`/projects/${pid}/changes?new=1`, t("A variation needs a title"));
   const cid = await tx(async (c) => {
     const num = await nextNumber(c, "changes", pid);
     return (await c.query<{ id: number }>(
@@ -35,7 +35,7 @@ export async function saveChange(fd: FormData) {
   const pid = id(fd, "project_id")!, cid = id(fd, "id")!;
   await projectAction(pid, "edit");
   const f = fields(fd);
-  if (!f[0]) fail(`/projects/${pid}/changes/${cid}`, t("A change needs a title"));
+  if (!f[0]) fail(`/projects/${pid}/changes/${cid}`, t("A variation needs a title"));
   await q(
     `UPDATE changes SET title=$3, description=$4, reason=$5, scope=$6, trade_id=$7, rfi_id=$8, rom=$9, schedule_days=$10, due_date=$11, budget_line_id=$12, updated_at=now()
      WHERE id=$1 AND project_id=$2 AND status <> 'approved'`, [cid, pid, ...f]);
@@ -50,7 +50,7 @@ export async function addChangeLine(fd: FormData) {
   const desc = s(fd, "description");
   if (!desc) fail(back, t("Describe the line item"));
   const ok = await q1("SELECT 1 FROM changes WHERE id = $1 AND project_id = $2 AND status <> 'approved'", [cid, pid]);
-  if (!ok) fail(back, t("An approved change order is locked. Reopen it first."));
+  if (!ok) fail(back, t("An approved variation order is locked. Reopen it first."));
   await q("INSERT INTO change_lines (change_id, description, qty, unit, unit_cost) VALUES ($1,$2,$3,$4,$5)", [cid, desc, n(fd, "qty") ?? 1, s(fd, "unit"), n(fd, "unit_cost") ?? 0]);
   redirect(back);
 }

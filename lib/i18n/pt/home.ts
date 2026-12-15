@@ -33,7 +33,7 @@ export const PT_HOME: Record<string, string> = {
   "{n} overdue": "{n} em atraso",
   "none overdue": "nenhum em atraso",
   "Submittals in review": "Submissões em análise",
-  "Changes pending": "Alterações pendentes",
+  "Variations pending": "Variações pendentes",
   "{amount} approved": "{amount} aprovados",
   "Open safety items": "Itens de segurança abertos",
   "Last weather entry": "Último registo meteorológico",
