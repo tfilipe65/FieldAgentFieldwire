@@ -46,7 +46,7 @@ export default async function ChangePage({ params, searchParams }: { params: Pro
   return (
     <>
       <div className="page-head">
-        <Link href={locked ? `${base}?tab=orders` : base} className="muted">‹ {t("Changes")}</Link>
+        <Link href={locked ? `${base}?tab=orders` : base} className="muted">‹ {t("Variations")}</Link>
         <h1><span className="muted">{c.co_number ? `CO ${c.co_number} · ` : ""}CE {c.number}</span> {c.title}</h1>
         <OptBadge list={CHANGE_STATUSES} k={c.status} />
         {canEdit && (

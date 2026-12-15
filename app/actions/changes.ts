@@ -73,6 +73,10 @@ export async function setChangeStatus(fd: FormData) {
   if (to === "approved") {
     // approving and rejecting is the owner's decision, so only a project admin does it
     await projectAction(pid, "admin");
+    // an approved variation goes into the budget through its budget code, so there must be one (when the project has a budget)
+    const ch = await q1<{ budget_line_id: number | null }>("SELECT budget_line_id FROM changes WHERE id = $1 AND project_id = $2", [cid, pid]);
+    if (ch && ch.budget_line_id === null && await q1("SELECT 1 FROM budget_lines WHERE project_id = $1 LIMIT 1", [pid]))
+      fail(back, t("Choose a budget code before approving, so the variation reaches the budget."));
     await tx(async (c) => {
       const co = (await c.query<{ n: number }>("SELECT COALESCE(MAX(co_number),0)+1 AS n FROM changes WHERE project_id = $1", [pid])).rows[0].n;
       await c.query("UPDATE changes SET status='approved', co_number = COALESCE(co_number, $3), decided_at = now(), updated_at = now() WHERE id=$1 AND project_id=$2", [cid, pid, co]);

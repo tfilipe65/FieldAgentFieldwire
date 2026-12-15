@@ -4,6 +4,7 @@ import { q } from "@/lib/db";
 import { budgetRows, sumRows, type BudgetRow } from "@/lib/budget";
 import { dmy, dt, today } from "@/lib/fmt";
 import { eur } from "@/lib/controls";
+import { CHANGE_AMOUNT } from "@/lib/records";
 import { addBudgetLine, addBudgetMod, clearBudget, addCostEntry, deleteBudgetLine, deleteBudgetMod, deleteCostEntry, saveBudgetLine, saveCostEntry, transferBudget } from "@/app/actions/budget";
 import { PrintButton } from "@/app/ui/PrintButton";
 import { LineToggle } from "@/app/ui/LineToggle";
@@ -13,6 +14,7 @@ import { getT } from "@/lib/i18n/server";
 import { Flash, Hidden, sv, type SP } from "@/app/ui/bits";
 
 type Mod = { id: number; line_id: number; code: string; description: string; amount: number; reason: string | null; mod_date: string; transfer_id: number | null; by: string | null };
+type Approved = { id: number; co_number: number | null; title: string; amount: number; d: string; code: string; description: string; by: string | null };
 type Cost = { id: number; line_id: number; code: string; kind: string; description: string; party: string | null; amount: number; entry_date: string; by: string | null };
 type Part = { line_id: number; code: string; description: string; unit: string; qty: number | null; rate: number | null; amount: number; is_group: boolean; level: number };
 type Hist = { id: number; at: string; action: string; detail: string | null; by: string | null };
@@ -27,9 +29,13 @@ export default async function Budget({ params, searchParams }: { params: Promise
   const base = `/projects/${p.id}/budget`;
   const rows = await budgetRows(p.id);
   const tot = sumRows(rows);
-  const [mods, costs, history] = await Promise.all([
+  const [mods, approvedVars, costs, history] = await Promise.all([
     q<Mod>(`SELECT m.id, m.line_id, b.code, b.description, m.amount, m.reason, m.mod_date, m.transfer_id, u.name AS by FROM budget_mods m JOIN budget_lines b ON b.id = m.line_id LEFT JOIN users u ON u.id = m.created_by
             WHERE m.project_id = $1 ORDER BY m.mod_date DESC, m.id DESC`, [p.id]),
+    // variations approved in the Variations section: they reach the budget through their budget code
+    q<Approved>(`SELECT c.id, c.co_number, c.title, ${CHANGE_AMOUNT} AS amount, COALESCE(c.decided_at, c.updated_at)::date AS d, b.code, b.description, u.name AS by
+                 FROM changes c JOIN budget_lines b ON b.id = c.budget_line_id LEFT JOIN users u ON u.id = c.created_by
+                 WHERE c.project_id = $1 AND c.status = 'approved' ORDER BY d DESC, c.id DESC`, [p.id]),
     q<Cost>(`SELECT e.id, e.line_id, b.code, e.kind, e.description, e.party, e.amount, e.entry_date, u.name AS by FROM cost_entries e JOIN budget_lines b ON b.id = e.line_id LEFT JOIN users u ON u.id = e.created_by
              WHERE e.project_id = $1 ORDER BY e.entry_date DESC, e.id DESC`, [p.id]),
     tab === "history" ? q<Hist>("SELECT a.id, a.at, a.action, a.detail, u.name AS by FROM activity a LEFT JOIN users u ON u.id = a.user_id WHERE a.project_id = $1 AND a.entity = 'budget' ORDER BY a.at DESC, a.id DESC LIMIT 300", [p.id]) : Promise.resolve([] as Hist[]),
@@ -46,7 +52,7 @@ export default async function Budget({ params, searchParams }: { params: Promise
   const editingCost = canEdit && sv(sp, "editcost") ? costs.find((c) => c.id === Number(sv(sp, "editcost"))) : undefined;
   const t0 = today();
   const lineOptions = () => rows.map((r) => <option key={r.id} value={r.id}>{r.code} {r.description}</option>);
-  const tabs: [string, string, number | null][] = [["budget", t("Budget"), null], ["mods", t("Variations"), mods.length], ["costs", t("Costs"), costs.length], ["history", t("Change history"), null]];
+  const tabs: [string, string, number | null][] = [["budget", t("Budget"), null], ["mods", t("Variations"), mods.length + approvedVars.length], ["costs", t("Costs"), costs.length], ["history", t("Change history"), null]];
   const imported = sv(sp, "imported").split("-").map(Number);
 
   // few columns on purpose: how the budget was made up is under the line's name, the rest is in the tabs
@@ -128,11 +134,20 @@ export default async function Budget({ params, searchParams }: { params: Promise
           </>
         ))}
 
-        {tab === "mods" && (mods.length === 0 ? <div className="empty">{t("No variations yet. Move money between lines, or add to or take from a line, and say why.")}</div> : (
+        {tab === "mods" && (mods.length + approvedVars.length === 0 ? <div className="empty">{t("No variations yet. Move money between lines, or add to or take from a line, and say why.")}</div> : (
           <table className="t">
             <thead><tr><th>{t("Date")}</th><th>{t("Budget code")}</th><th>{t("Description")}</th><th className="n">{t("Amount")}</th><th>{t("Reason")}</th><th>{t("By")}</th><th></th></tr></thead>
-            <tbody>{mods.map((x) => (
-              <tr key={x.id}>
+            <tbody>{[
+              ...mods.map((x) => ({ key: `m${x.id}`, date: String(x.mod_date).slice(0, 10), mod: x, co: null as Approved | null })),
+              ...approvedVars.map((x) => ({ key: `c${x.id}`, date: String(x.d).slice(0, 10), mod: null as Mod | null, co: x })),
+            ].sort((a, b) => b.date.localeCompare(a.date)).map(({ key, mod: x, co }) => co ? (
+              <tr key={key}>
+                <td>{dmy(co.d)}</td><td><b>{co.code}</b></td>
+                <td>{co.description}<Link className="chip" style={{ marginLeft: 6, textDecoration: "none" }} href={`/projects/${p.id}/changes/${co.id}`}>{co.co_number ? `CO #${co.co_number}` : t("Approved")}</Link></td>
+                <td className="n">{m(Number(co.amount))}</td><td className="small">{co.title}</td><td className="small">{co.by}</td><td></td>
+              </tr>
+            ) : x && (
+              <tr key={key}>
                 <td>{dmy(x.mod_date)}</td><td><b>{x.code}</b></td><td>{x.description}{x.transfer_id && <span className="chip" style={{ marginLeft: 6 }}>{t("transfer")}</span>}</td>
                 <td className="n">{m(Number(x.amount))}</td><td className="small">{x.reason}</td><td className="small">{x.by}</td>
                 <td className="n">{isAdmin && <form action={deleteBudgetMod}><Hidden values={{ project_id: p.id, id: x.id }} /><ConfirmButton className="link muted small" message={x.transfer_id ? t("Remove this transfer (both lines)?") : t("Remove this variation?")}>{t("remove")}</ConfirmButton></form>}</td>

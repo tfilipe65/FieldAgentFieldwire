@@ -47,7 +47,7 @@ export default async function Changes({ params, searchParams }: { params: Promis
   return (
     <>
       <div className="page-head">
-        <h1>{t("Changes")}</h1>
+        <h1>{t("Variations")}</h1>
         <div className="tabs">
           <Link href={base} className={tab === "events" ? "on" : ""}>{t("Change events")}</Link>
           <Link href={`${base}?tab=orders`} className={tab === "orders" ? "on" : ""}>{t("Change orders")}</Link>

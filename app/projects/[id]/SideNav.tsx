@@ -18,7 +18,7 @@ const ITEMS = [
   { path: "/budget", label: "Budget", icon: "budget" },
   { path: "/rfis", label: "RFIs", icon: "rfis" },
   { path: "/submittals", label: "Submittals", icon: "submittals" },
-  { path: "/changes", label: "Changes", icon: "changes" },
+  { path: "/changes", label: "Variations", icon: "changes" },
   { path: "/meetings", label: "Meetings", icon: "meetings" },
   { path: "/trades", label: "Trades", icon: "trades" },
   { head: "Site log" },

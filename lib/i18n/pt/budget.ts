@@ -46,6 +46,7 @@ export const PT_BUDGET: Record<string, string> = {
   "Budget imported: {n} lines added, {m} updated.": "Orçamento importado: {n} linhas adicionadas, {m} atualizadas.",
   // the table
   "Updated budget = original + variations (those entered here and approved changes; pending ones do not count until approved). Remaining = updated budget − total costs. Costs are Subcontractors, Suppliers (materials, equipment) and Direct (our own direct costs). Negative values show in red. All amounts net of IVA.": "Orçamento atualizado = original + variações (as introduzidas aqui e as alterações aprovadas; as pendentes só contam depois de aprovadas). Restante = orçamento atualizado − custos totais. Os custos são Subempreiteiros, Fornecedores (materiais, equipamento) e Diretos (os nossos custos diretos). Valores negativos a vermelho. Todos os valores sem IVA.",
+  "Choose a budget code before approving, so the variation reaches the budget.": "Escolha um código de orçamento antes de aprovar, para que a variação chegue ao orçamento.",
   "Updated Budget": "Orçamento atualizado",
   "Total costs": "Custos totais",
   "Remaining": "Restante",
