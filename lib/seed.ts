@@ -39,6 +39,14 @@ export const DEFAULT_TEMPLATES: { name: string; fields: FieldDef[] }[] = [
   { name: "Time & Materials", fields: [
     f("desc", "Description of extra work", "longtext"), f("labour", "Labour hours", "number"), f("materials", "Materials used", "longtext"),
     f("equip", "Equipment", "longtext"), f("approved", "Approved by", "text")] },
+  { name: "Extension of Time", fields: [
+    f("ref", "Reference / title", "text"), f("requested", "Date requested", "date"), f("by", "Requested by", "text"),
+    f("cause", "Cause of delay", "dropdown", ["Weather", "Owner / client request", "Design change", "Late information", "Unforeseen condition", "Supplier / subcontractor delay", "Authority / permit", "Other"]),
+    f("desc", "Description of the delay and its effect", "longtext"), f("activities", "Activities affected", "longtext"),
+    f("days", "Days requested", "number"), f("orig", "Original completion date", "date"), f("new", "New completion date", "date"),
+    f("cost", "Cost impact?", "yesno"), f("docs", "Supporting documents", "text"),
+    f("decision", "Decision", "dropdown", ["Requested", "Granted", "Partly granted", "Rejected"]), f("granted", "Days granted", "number"),
+    f("decider", "Decided by", "text"), f("decided", "Decision date", "date"), f("notes", "Notes", "longtext")] },
 ];
 
 const DEFAULT_CATEGORIES: [string, string][] = [
