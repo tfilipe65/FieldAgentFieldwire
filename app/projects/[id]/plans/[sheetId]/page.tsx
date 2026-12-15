@@ -70,7 +70,7 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
           {grouped.map((g) => {
             const here = g.fid === sheet.folder_id;
             return (
-              <details key={g.fid ?? "none"} open className={`ftree${here ? " here" : ""}`}>
+              <details key={g.fid ?? "none"} open={here} className={`ftree${here ? " here" : ""}`}>
                 <summary className="folder"><span className="fico">{here ? "📂" : "📁"}</span> {folderName(g.fid)} <span className="fcount">{g.list.length}</span></summary>
                 {g.list.map((s) => (
                   <Link key={s.id} href={`${base}/${s.id}`} className={`sheet${s.id === sheet.id ? " on" : ""}`} aria-current={s.id === sheet.id ? "page" : undefined}>
