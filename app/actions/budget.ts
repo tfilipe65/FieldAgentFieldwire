@@ -13,7 +13,7 @@ import path from "path";
 import { dataDir } from "@/lib/data-dir";
 
 const base = (pid: number) => `/projects/${pid}/budget`;
-const KINDS = ["committed", "direct", "pending"];
+const KINDS = ["subcontractor", "supplier", "direct"];
 
 export async function addBudgetLine(fd: FormData) {
   const pid = id(fd, "project_id")!;
@@ -34,7 +34,7 @@ export async function saveBudgetLine(fd: FormData) {
   const code = s(fd, "code"), desc = s(fd, "description");
   if (!code || !desc) fail(`${base(pid)}?edit=${lid}`, t("A budget line needs a code and a description"));
   if (await q1("SELECT 1 FROM budget_lines WHERE project_id = $1 AND lower(code) = lower($2) AND id <> $3", [pid, code, lid])) fail(`${base(pid)}?edit=${lid}`, t("There is already a budget line with that code"));
-  await q("UPDATE budget_lines SET code=$3, description=$4, original_amount=$5, manual_ftc=$6 WHERE id=$1 AND project_id=$2", [lid, pid, code, desc, await parseMoney(s(fd, "original_amount")) ?? 0, await parseMoney(s(fd, "manual_ftc"))]);
+  await q("UPDATE budget_lines SET code=$3, description=$4, original_amount=$5 WHERE id=$1 AND project_id=$2", [lid, pid, code, desc, await parseMoney(s(fd, "original_amount")) ?? 0]);
   await logActivity(pid, "budget", lid, u.uid, "edited budget line", `${code} ${desc}`);
   redirect(`${base(pid)}?saved=1`);
 }

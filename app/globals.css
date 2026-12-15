@@ -411,7 +411,7 @@ select.itemstatus { font-size: 12px; font-weight: 700; padding: 3px 6px; border-
 /* ---------- Budget table ---------- */
 .bud { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; max-height: calc(100vh - 270px); }
 .bud table.bt { border: 0; border-radius: 0; width: max-content; min-width: 100%; font-size: 12.5px; }
-table.t.bt th { white-space: normal; text-align: right; min-width: 78px; max-width: 100px; line-height: 1.3; font-size: 10px; letter-spacing: 0; vertical-align: bottom; position: sticky; top: 0; z-index: 4; }
+table.t.bt th { white-space: normal; text-align: right; min-width: 96px; max-width: 130px; line-height: 1.3; font-size: 11px; letter-spacing: 0; vertical-align: bottom; position: sticky; top: 0; z-index: 4; }
 table.t.bt th.w { max-width: 116px; }
 table.t.bt th:first-child, table.t.bt th:nth-child(2) { text-align: left; }
 .bt th:first-child, .bt th:nth-child(2) { text-align: left; }
@@ -420,7 +420,7 @@ table.t.bt th:first-child, table.t.bt th:nth-child(2) { text-align: left; }
 table.t.bt th, table.t.bt td { padding-left: 7px; padding-right: 7px; }
 table.t.bt td.n, table.t.bt th.n { text-align: right; }
 .bt .c1 { left: 0; width: 70px; min-width: 70px; max-width: 70px; } .bt .c2 { left: 70px; min-width: 200px; box-shadow: 1px 0 0 var(--line); }
-.bt td.n { white-space: nowrap; }
+.bt td.n { white-space: nowrap; font-size: 13.5px; }
 .bt tr.tot td { font-weight: 700; background: #f6f8fa; border-top: 2px solid var(--line); position: sticky; bottom: 0; z-index: 2; }
 .bt tr.tot td.sticky { z-index: 5; }
 .neg { color: #e5484d; }

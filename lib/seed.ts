@@ -280,14 +280,14 @@ async function seedControls(p: number, uid: number, maria: number, joao: number,
   await q("UPDATE changes SET budget_line_id = $2 WHERE project_id = $1 AND number = 3", [p, bElec]);
   const ce = async (line: number, kind: string, desc: string, party: string | null, amount: number) => q("INSERT INTO cost_entries (project_id, line_id, kind, description, party, amount, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)", [p, line, kind, desc, party, amount, uid]);
   await ce(bGen, "direct", "Hoarding, cabins and licences", null, 11286.4);
-  await ce(bSite, "direct", "Excavation and haulage", "Terraplanagens Guerreiro", 20980);
-  await ce(bStr, "committed", "Structure subcontract", "Betões do Sul Lda", 162700);
-  await ce(bMas, "committed", "Blockwork subcontract", "Alvenarias Martins", 55200);
-  await ce(bRoof, "committed", "Waterproofing subcontract", "Impermeabilizações Sotavento", 30800);
-  await ce(bWin, "pending", "Windows and doors quote", "Caixilharia Faro", 59900);
-  await ce(bTile, "committed", "Tiling supply and lay", "Ladrilhos Lagos", 21500);
-  await ce(bPlumb, "committed", "Plumbing first fix", "HidroLoulé Canalizações", 37600);
-  await ce(bElec, "committed", "Electrical subcontract", "Luz Algarve Lda", 42800);
+  await ce(bSite, "subcontractor", "Excavation and haulage", "Terraplanagens Guerreiro", 20980);
+  await ce(bStr, "subcontractor", "Structure subcontract", "Betões do Sul Lda", 162700);
+  await ce(bMas, "subcontractor", "Blockwork subcontract", "Alvenarias Martins", 55200);
+  await ce(bRoof, "subcontractor", "Waterproofing subcontract", "Impermeabilizações Sotavento", 30800);
+  await ce(bWin, "supplier", "Windows and doors quote", "Caixilharia Faro", 59900);
+  await ce(bTile, "subcontractor", "Tiling supply and lay", "Ladrilhos Lagos", 21500);
+  await ce(bPlumb, "subcontractor", "Plumbing first fix", "HidroLoulé Canalizações", 37600);
+  await ce(bElec, "subcontractor", "Electrical subcontract", "Luz Algarve Lda", 42800);
   void bPlast; void bLand;
 
   // the schedule: phases with sub-tasks, relative to today
