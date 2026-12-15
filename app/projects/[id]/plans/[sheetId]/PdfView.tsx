@@ -27,7 +27,7 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
   const [shown, setShown] = useState(0.5); // the scale the bitmap was last drawn at (drawing waits for zooming to settle)
   const [base, setBase] = useState<{ w: number; h: number } | null>(null); // the page at scale 1 (1 PDF point = 1 CSS px)
   const [box, setBox] = useState({ w: 0, h: 0 });
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState(true); // open by default (on a wide enough screen), unless it was closed last time
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [busy, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -35,6 +35,14 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const anchor = useRef<{ left: number; top: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("siteagent.pdfpanel");
+      setPanel(saved ? saved === "1" : window.innerWidth >= 900);
+    } catch {}
+  }, []);
+  const togglePanel = () => setPanel((v) => { try { localStorage.setItem("siteagent.pdfpanel", v ? "0" : "1"); } catch {} return !v; });
 
   useEffect(() => { try { const m = sessionStorage.getItem("siteagent.pdfmsg"); if (m) { setMsg(m); sessionStorage.removeItem("siteagent.pdfmsg"); } } catch {} }, []);
 
@@ -229,7 +237,7 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
         <button className={`tbtn${fit === "width" ? " on" : ""}`} onClick={() => setFit("width")}>{t("Fit width")}</button>
         <button className={`tbtn${fit === "page" ? " on" : ""}`} onClick={() => setFit("page")}>{t("Fit page")}</button>
         <button className="tbtn" onClick={() => zoomTo(1)}>100%</button>
-        {n > 1 && (<><span className="vsep" /><button className={`tbtn${panel ? " on" : ""}`} onClick={() => setPanel((v) => !v)}>▦ {t("Pages")}</button></>)}
+        {n > 1 && (<><span className="vsep" /><button className={`tbtn${panel ? " on" : ""}`} onClick={togglePanel}>▦ {t("Pages")}</button></>)}
         <span className="vsep" />
         <a className="tbtn" href={`${url}?download=1`} style={{ textDecoration: "none" }}>⬇ {t("Download")}</a>
         {drawing && <span className="spin" aria-label={t("Working…")} />}
