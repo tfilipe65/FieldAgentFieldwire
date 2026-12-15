@@ -204,7 +204,7 @@ table.t td a:hover { text-decoration: underline; }
 .plan-list .sheet { display: block; padding: 8px 14px; text-decoration: none; border-bottom: 1px solid var(--line); }
 .plan-list .sheet:hover { background: #f1f6fd; }
 .plan-list .sheet.on { background: #e3efff; box-shadow: inset 3px 0 var(--blue); }
-.plan-list .folder { padding: 8px 14px; background: #f6f8fa; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); }
+.plan-list .folder-old { padding: 8px 14px; background: #f6f8fa; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); }
 .viewer { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #dfe5ec; }
 .vtool { background: #fff; border-bottom: 1px solid var(--line); padding: 6px 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .vtool .tbtn { background: #fff; color: var(--ink); border: 1px solid #c5cdd6; padding: 4px 10px; font-size: 13px; }
@@ -462,3 +462,32 @@ table.t.plans tr.folder-row td { background: #eef2f7; border-top: 1px solid var(
 table.t.plans tr.folder-row:hover td { background: #eef2f7; }
 table.t.plans button.fold { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
 table.t.plans button.fold .caret { width: 14px; color: var(--muted); }
+
+/* the sheet list beside a plan: folders with icons, sheets indented under them, the current one marked */
+.plan-list .ftree > summary.folder { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 7px; padding: 9px 12px; background: #eef2f7; border-bottom: 1px solid var(--line); border-top: 1px solid var(--line); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #4a5b6e; user-select: none; }
+.plan-list .ftree > summary.folder::-webkit-details-marker { display: none; }
+.plan-list .ftree > summary.folder::after { content: "▾"; margin-left: auto; color: var(--muted); font-size: 11px; }
+.plan-list .ftree:not([open]) > summary.folder::after { content: "▸"; }
+.plan-list .ftree .fico { font-size: 15px; }
+.plan-list .ftree .fcount { font-weight: 400; color: var(--muted); }
+.plan-list .ftree.here > summary.folder { background: #dbe9fb; color: #0f4c9a; border-left: 4px solid var(--blue); padding-left: 8px; }
+.plan-list .ftree .sheet { padding-left: 34px; position: relative; }
+.plan-list .ftree .sheet::before { content: "📄"; position: absolute; left: 13px; top: 9px; font-size: 13px; opacity: .55; }
+.plan-list .ftree .sheet.on { background: #cfe3ff; box-shadow: inset 4px 0 var(--blue); }
+.plan-list .ftree .sheet.on::before { opacity: 1; }
+.plan-list .ftree .sheet.on b { color: #0f4c9a; }
+.page-head .crumb { font-size: 12px; line-height: 1.2; }
+/* PDF sheets */
+.pdfv { min-height: 0; }
+.pdfv .pgno { width: 44px; text-align: center; padding: 3px 4px; }
+.pdfv-body { flex: 1; display: flex; min-height: 0; }
+.pdfv-scroll { flex: 1; min-width: 0; overflow: auto; background: #e3e8ee; cursor: grab; touch-action: pan-x pan-y; }
+.pdfv-scroll:active { cursor: grabbing; }
+.pdfv-thumbs { width: 176px; flex: none; overflow-y: auto; background: #fff; border-left: 1px solid var(--line); }
+.pdfv-thead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; flex-wrap: wrap; position: sticky; top: 0; background: #fff; z-index: 2; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.pthumb { margin: 0 10px 10px; border: 2px solid transparent; border-radius: 6px; padding: 3px; background: #f3f6f9; }
+.pthumb.here { border-color: var(--blue); }
+.pthumb.picked { background: #fde8e8; border-color: var(--danger); }
+.pthumb-pic { all: unset; display: block; width: 100%; min-height: 60px; cursor: pointer; background: #fff; }
+.pthumb-pic canvas { width: 100%; height: auto; display: block; }
+.pthumb-foot { display: flex; justify-content: center; padding-top: 3px; }

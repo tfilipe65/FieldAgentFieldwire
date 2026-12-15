@@ -2,7 +2,8 @@
 import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { projectAction } from "@/lib/auth";
-import { maxPlanMb, removeFile, storeUpload as saveFile } from "@/lib/storage";
+import { getFileBuffer, maxPlanMb, putFile, removeFile, storeUpload as saveFile } from "@/lib/storage";
+import { PDFDocument } from "pdf-lib";
 import { fail } from "@/lib/fail";
 import { s, id, safeBack } from "@/lib/form";
 import { logActivity } from "@/lib/activity";
@@ -142,6 +143,46 @@ export async function deleteVersion(fd: FormData) {
   await removeFile(v.stored_name);
   await logActivity(pid, "plan", sid, u.uid, "deleted plan version", `${sheet.number} v${no}`);
   redirect(`${back}?saved=1`);
+}
+
+/**
+ * Take pages out of a PDF sheet (a set that came with sheets nobody needs). The pages that stay are copied into a new
+ * PDF, so the file really gets smaller (just deleting pages leaves their drawings inside the file). The new file replaces
+ * the version's old one. `pages` are 1-based. Returns an error text for the page to show, or `{ ok: true, left }`.
+ */
+export async function deletePdfPages(projectId: number, sheetId: number, versionNo: number, pages: number[]): Promise<{ ok: true; left: number; before: number; after: number } | { error: string }> {
+  const { u } = await projectAction(projectId, "edit");
+  const { t } = await getT();
+  const v = await q1<{ file_id: number; stored_name: string; mime: string; original_name: string; name: string; bytes: number; number: string }>(
+    `SELECT v.file_id, f.stored_name, f.mime, f.original_name, f.name, f.bytes, s.number
+     FROM plan_versions v JOIN plan_sheets s ON s.id = v.sheet_id JOIN files f ON f.id = v.file_id
+     WHERE s.id = $1 AND s.project_id = $2 AND v.version_no = $3`, [sheetId, projectId, versionNo]);
+  if (!v) return { error: t("Sheet not found") };
+  if (v.mime !== "application/pdf") return { error: t("This is not a PDF.") };
+  const raw = await getFileBuffer(v.stored_name);
+  if (!raw) return { error: t("File missing") };
+  let src: PDFDocument;
+  try { src = await PDFDocument.load(raw, { ignoreEncryption: true }); } catch { return { error: t("This PDF could not be read.") }; }
+  const total = src.getPageCount();
+  const drop = new Set(pages.filter((n) => Number.isInteger(n) && n >= 1 && n <= total));
+  if (drop.size === 0) return { error: t("Choose the pages to delete.") };
+  if (drop.size >= total) return { error: t("A PDF needs at least one page. Delete the whole sheet instead.") };
+  const keep = Array.from({ length: total }, (_, i) => i).filter((i) => !drop.has(i + 1));
+  const out = await PDFDocument.create();
+  out.setProducer("SiteAgent");
+  for (const pg of await out.copyPages(src, keep)) out.addPage(pg);
+  const bytes = Buffer.from(await out.save());
+  const stored = crypto.randomUUID() + ".pdf";
+  try { await putFile(stored, bytes, "application/pdf", v.original_name); }
+  catch (e) { console.error((e as Error).message); return { error: t("The file could not be saved to file storage. Nothing was changed: try again, or tell the administrator.") }; }
+  const f = await q1<{ id: number }>(
+    `INSERT INTO files (project_id, kind, name, original_name, stored_name, mime, bytes, uploaded_by)
+     VALUES ($1,'plan',$2,$3,$4,'application/pdf',$5,$6) RETURNING id`, [projectId, v.name, v.original_name, stored, bytes.length, u.uid]);
+  await q("UPDATE plan_versions SET file_id = $1 WHERE sheet_id = $2 AND version_no = $3", [f!.id, sheetId, versionNo]);
+  await q("DELETE FROM files WHERE id = $1", [v.file_id]);
+  await removeFile(v.stored_name);
+  await logActivity(projectId, "plan", sheetId, u.uid, "deleted pages from plan", `${v.number} v${versionNo}: ${drop.size} of ${total} pages`);
+  return { ok: true, left: keep.length, before: v.bytes, after: bytes.length };
 }
 
 export async function addMarkup(projectId: number, sheetId: number, kind: string, data: Record<string, unknown>, color: string) {

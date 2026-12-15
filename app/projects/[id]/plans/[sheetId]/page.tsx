@@ -8,6 +8,7 @@ import { deleteSheet, deleteVersion, saveSheet, uploadVersion } from "@/app/acti
 import { Flash, Hidden, sv, href, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
 import { PendingButton } from "@/app/ui/Pending";
+import { PdfView } from "./PdfView";
 import { getT } from "@/lib/i18n/server";
 import { PlanViewer, type Mark, type Pin } from "./PlanViewer";
 
@@ -45,7 +46,10 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
     <>
       <div className="page-head">
         <Link href={base} className="btn ghost sm">‹ {t("Plans")}</Link>
-        <h1>{sheet.number} <span className="muted" style={{ fontWeight: 400 }}>{sheet.title}</span></h1>
+        <div>
+          <div className="crumb small muted">📁 {folderName(sheet.folder_id)}</div>
+          <h1 style={{ margin: 0 }}>{sheet.number} <span className="muted" style={{ fontWeight: 400 }}>{sheet.title}</span></h1>
+        </div>
         <div className="row" style={{ marginLeft: "auto" }}>
           <form className="row" action={here} style={{ gap: 6 }}>
             <label className="row small" style={{ gap: 4 }}>{t("Version")}
@@ -63,18 +67,23 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
       <Flash sp={sp} />
       <div className="plan-layout">
         <div className="plan-list noprint">
-          {grouped.map((g) => (
-            <div key={g.fid ?? "none"}>
-              <div className="folder">{folderName(g.fid)}</div>
-              {g.list.map((s) => (
-                <Link key={s.id} href={`${base}/${s.id}`} className={`sheet${s.id === sheet.id ? " on" : ""}`}>
-                  <b>{s.number}</b><div className="muted small">{s.title} · {s.pins === 1 ? t("1 pin") : t("{n} pins", { n: s.pins })}</div>
-                </Link>
-              ))}
-            </div>
-          ))}
+          {grouped.map((g) => {
+            const here = g.fid === sheet.folder_id;
+            return (
+              <details key={g.fid ?? "none"} open className={`ftree${here ? " here" : ""}`}>
+                <summary className="folder"><span className="fico">{here ? "📂" : "📁"}</span> {folderName(g.fid)} <span className="fcount">{g.list.length}</span></summary>
+                {g.list.map((s) => (
+                  <Link key={s.id} href={`${base}/${s.id}`} className={`sheet${s.id === sheet.id ? " on" : ""}`} aria-current={s.id === sheet.id ? "page" : undefined}>
+                    <b>{s.number}</b><div className="muted small">{s.title} · {s.pins === 1 ? t("1 pin") : t("{n} pins", { n: s.pins })}</div>
+                  </Link>
+                ))}
+              </details>
+            );
+          })}
         </div>
-        <PlanViewer
+        {cur.mime === "application/pdf" ? (
+          <PdfView key={cur.file_id} url={`/files/${cur.file_id}`} projectId={p.id} sheetId={sheet.id} versionNo={cur.version_no} canEdit={canEdit && cur.version_no === latest.version_no} />
+        ) : <PlanViewer
           key={`${sheet.id}-${cur.version_no}`}
           projectId={p.id} sheetId={sheet.id} scalePpu={sheet.scale_ppu}
           sheetUrl={`/files/${cur.file_id}`} imageUrl={cur.mime.startsWith("image/") ? `/files/${cur.file_id}` : null}
@@ -82,7 +91,7 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
           pins={pins} markups={markups} canEdit={canEdit && cur.version_no === latest.version_no}
           cats={cats.map((c) => ({ id: c.id, name: c.name }))} people={people} locs={locs.map((l) => ({ id: l.id, name: l.name, depth: l.depth }))}
           focusTask={Number(sv(sp, "task")) || null}
-        />
+        />}
       </div>
 
       {canEdit && sp.edit === "1" && (
