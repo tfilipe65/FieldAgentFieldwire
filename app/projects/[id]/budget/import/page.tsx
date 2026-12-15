@@ -49,7 +49,7 @@ export default async function ImportBudget({ params, searchParams }: { params: P
             <div className="stack">
               <div className="card">
                 <h2>{t("Where the original budget comes from")}</h2>
-                <p className="small" style={{ marginTop: 0 }}>{t("The original budget is the estimate for the job, one line per budget code. After it is in, the budget changes in two ways: changes you enter and changes that are approved. The costs are entered against the same lines.")}</p>
+                <p className="small" style={{ marginTop: 0 }}>{t("The original budget is the estimate for the job, one line per budget code. After it is in, the budget changes in two ways: variations you enter and changes that are approved. The costs are entered against the same lines.")}</p>
                 <h3 className="small muted" style={{ margin: "10px 0 4px" }}>{t("Files that work")}</h3>
                 <div className="small">{t("Excel (.xlsx) or CSV with the columns Code, Description and Amount (net of IVA). Headings in English or Portuguese.")}</div>
                 <p style={{ marginBottom: 0 }}><a className="btn ghost sm" href={`/projects/${p.id}/budget/import/template`}>{t("Download a template (CSV)")}</a></p>
