@@ -457,3 +457,8 @@ table.t.bt td.n, table.t.bt th.n { text-align: right; }
 
 .spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+table.t.plans tr.folder-row td { background: #eef2f7; border-top: 1px solid var(--line); padding-top: 6px; padding-bottom: 6px; }
+table.t.plans tr.folder-row:hover td { background: #eef2f7; }
+table.t.plans button.fold { all: unset; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+table.t.plans button.fold .caret { width: 14px; color: var(--muted); }
