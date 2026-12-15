@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/client";
 
 /**
  * A PDF sheet in the plan viewer, with what the browser's own PDF window lacks in the app (and doesn't show at all in
- * phone browsers): zoom (buttons, Ctrl + wheel, two-finger pinch), drag to move around, fit to width / page, page by page,
+ * phone browsers): zoom (buttons, mouse wheel, two-finger pinch), drag to move around, fit to width / page, page by page,
  * and a Pages panel where an editor ticks pages nobody needs and deletes them from the file.
  * The reader is pdf.js; its worker file is served from /pdfjs.
  */
@@ -156,7 +156,7 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
     if (el && anchor.current) { el.scrollLeft = anchor.current.left; el.scrollTop = anchor.current.top; anchor.current = null; }
   }, [scale]);
 
-  // Ctrl + wheel zooms at the pointer; a plain wheel scrolls
+  // the mouse wheel zooms at the pointer
   const zoomRef = useRef(zoomTo);
   zoomRef.current = zoomTo;
   const scaleRef = useRef(scale);
@@ -165,10 +165,10 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
     const el = scroller.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
+      e.preventDefault(); // the wheel zooms (like in the image plans); move around by dragging
       const r = el.getBoundingClientRect();
-      zoomRef.current(scaleRef.current * Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY; // some mice report lines, not pixels
+      zoomRef.current(scaleRef.current * Math.exp(-dy * (e.ctrlKey ? 0.0025 : 0.0015)), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -248,7 +248,7 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
         {n > 1 && (<><span className="vsep" /><button className={`tbtn${panel ? " on" : ""}`} onClick={togglePanel}>▦ {t("Pages")}</button></>)}
         <span className="vsep" />
         <a className="tbtn" href={`${url}?download=1`} style={{ textDecoration: "none" }}>⬇ {t("Download")}</a>
-        <span className="small muted hint-drag">✋ {t("Drag to move · Ctrl + wheel to zoom")}</span>
+        <span className="small muted hint-drag">✋ {t("Drag to move · wheel to zoom")}</span>
         {drawing && <span className="spin" aria-label={t("Working…")} />}
         {msg && <span className="small" style={{ fontWeight: 600, marginLeft: 6 }}>{msg}</span>}
       </div>

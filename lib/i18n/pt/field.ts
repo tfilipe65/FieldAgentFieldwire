@@ -93,7 +93,7 @@ export const PT_FIELD: Record<string, string> = {
   "Expand all": "Expandir tudo",
   "Collapse all": "Recolher tudo",
   "Reload": "Recarregar",
-  "Drag to move · Ctrl + wheel to zoom": "Arraste para mover · Ctrl + roda para zoom",
+  "Drag to move · wheel to zoom": "Arraste para mover · roda do rato para zoom",
   "Rename plan": "Mudar o nome da planta",
   "Delete {n} pages from this PDF? They are removed from the file for good.": "Eliminar {n} páginas deste PDF? São removidas do ficheiro definitivamente.",
   "{n} pages left. The file went from {a} to {b}.": "Ficam {n} páginas. O ficheiro passou de {a} para {b}.",
