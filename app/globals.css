@@ -454,3 +454,6 @@ table.t.bt td.n, table.t.bt th.n { text-align: right; }
 .bt tr.bl-items.bl-head td { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding-top: 5px; padding-bottom: 5px; }
 .bt tr.bl-items td.desc { white-space: normal; max-width: 460px; overflow-wrap: anywhere; }
 @media print { .bt tbody.bl tr.bl-items { display: none; } .bt tbody.bl.open tr.bl-items { display: table-row; } }
+
+.spin { display: inline-block; width: 11px; height: 11px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

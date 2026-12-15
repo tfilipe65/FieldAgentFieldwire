@@ -6,6 +6,7 @@ import { dmy } from "@/lib/fmt";
 import { createFolder, deleteFolder, deleteSheet, uploadSheet } from "@/app/actions/plans";
 import { Flash, Hidden, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
+import { PendingButton } from "@/app/ui/Pending";
 import { getT } from "@/lib/i18n/server";
 
 export default async function Plans({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
@@ -76,7 +77,7 @@ export default async function Plans({ params, searchParams }: { params: Promise<
               <label className="f"><span>{t("Title")}</span><input name="title" placeholder={t("Roof plan")} /></label>
               <label className="f"><span>{t("Folder")}</span>
                 <select name="folder_id" defaultValue=""><option value="">{t("No folder")}</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
-              <div className="row"><button>{t("Upload")}</button><Link className="btn ghost" href={base}>{t("Cancel")}</Link></div>
+              <div className="row" style={{ flexWrap: "wrap" }}><PendingButton wait={t("Uploading and reading the file. A drawing (DWG, DXF, DWFX) can take a minute: keep this page open and press Upload once.")}>{t("Upload")}</PendingButton><Link className="btn ghost" href={base}>{t("Cancel")}</Link></div>
             </div>
           </form>
         </div>

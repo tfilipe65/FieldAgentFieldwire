@@ -7,6 +7,7 @@ import { dmy } from "@/lib/fmt";
 import { deleteSheet, deleteVersion, saveSheet, uploadVersion } from "@/app/actions/plans";
 import { Flash, Hidden, sv, href, type SP } from "@/app/ui/bits";
 import { ConfirmButton } from "@/app/ui/Confirm";
+import { PendingButton } from "@/app/ui/Pending";
 import { getT } from "@/lib/i18n/server";
 import { PlanViewer, type Mark, type Pin } from "./PlanViewer";
 
@@ -103,7 +104,7 @@ export default async function SheetPage({ params, searchParams }: { params: Prom
               <Hidden values={{ project_id: p.id, sheet_id: sheet.id }} />
               <input type="file" name="file" accept="image/*,application/pdf,.dwg,.dxf,.dwfx" required />
               <input name="note" placeholder={t("What changed? (optional)")} style={{ flex: 1 }} />
-              <button>{t("Upload version")}</button>
+              <PendingButton wait={t("Uploading and reading the file. A drawing (DWG, DXF, DWFX) can take a minute: keep this page open and press Upload once.")}>{t("Upload version")}</PendingButton>
             </form>
             <h3>{t("Version history")}</h3>
             <table className="t" style={{ marginBottom: 18 }}>
