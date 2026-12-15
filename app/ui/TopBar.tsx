@@ -5,6 +5,7 @@ import type { User } from "@/lib/auth";
 import { getT } from "@/lib/i18n/server";
 import { Avatar } from "./bits";
 import { Logo } from "./Logo";
+import { ReloadButton } from "./ReloadButton";
 import { LangSwitch } from "./LangSwitch";
 
 export async function TopBar({ u }: { u: User }) {
@@ -15,6 +16,7 @@ export async function TopBar({ u }: { u: User }) {
         <Logo size={30} />{BRAND.name}
       </Link>
       <div className="row" style={{ marginLeft: "auto" }}>
+        <ReloadButton />
         <LangSwitch />
         <Avatar name={u.name} /> <span>{u.name}</span>
         <form action={logout}><button className="ghost sm">{t("Sign out")}</button></form>
