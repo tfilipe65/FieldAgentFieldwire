@@ -35,6 +35,8 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const anchor = useRef<{ left: number; top: number } | null>(null);
+  // room around the page, so it can be dragged freely (also when it fits the window)
+  const padX = Math.max(24, Math.round(box.w * 0.45)), padY = Math.max(24, Math.round(box.h * 0.45));
 
   useEffect(() => {
     try {
@@ -138,11 +140,17 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
     const n = clamp(next);
     if (el && n !== scale) {
       const x = ax ?? el.clientWidth / 2, y = ay ?? el.clientHeight / 2, r = n / scale;
-      anchor.current = { left: (el.scrollLeft + x) * r - x, top: (el.scrollTop + y) * r - y };
+      anchor.current = { left: (el.scrollLeft + x - padX) * r + padX - x, top: (el.scrollTop + y - padY) * r + padY - y };
     }
     setFit(null);
     setScale(n);
   }
+  // a new page, or a fit to the window, starts with the page's corner just inside the window
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && fit && base && box.w) { el.scrollLeft = padX - 12; el.scrollTop = padY - 12; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fit, base, box.w, box.h, page]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && anchor.current) { el.scrollLeft = anchor.current.left; el.scrollTop = anchor.current.top; anchor.current = null; }
@@ -240,15 +248,16 @@ export function PdfView({ url, projectId, sheetId, versionNo, canEdit }: { url: 
         {n > 1 && (<><span className="vsep" /><button className={`tbtn${panel ? " on" : ""}`} onClick={togglePanel}>▦ {t("Pages")}</button></>)}
         <span className="vsep" />
         <a className="tbtn" href={`${url}?download=1`} style={{ textDecoration: "none" }}>⬇ {t("Download")}</a>
+        <span className="small muted hint-drag">✋ {t("Drag to move · Ctrl + wheel to zoom")}</span>
         {drawing && <span className="spin" aria-label={t("Working…")} />}
         {msg && <span className="small" style={{ fontWeight: 600, marginLeft: 6 }}>{msg}</span>}
       </div>
       <div className="pdfv-body">
         <div ref={scroller} className="pdfv-scroll" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {err ? <div className="empty" style={{ margin: 40 }}>{t("This PDF could not be shown: {why}", { why: err })}</div> : (
-            <div style={{ width: Math.max(cssW + 24, box.w), height: Math.max(cssH + 24, box.h), display: "flex", alignItems: "center", justifyContent: "center" }}>
-              {!doc && <span className="spin" />}
-              <canvas ref={canvas} style={{ width: cssW, height: cssH, background: "#fff", boxShadow: "0 1px 8px rgba(0,0,0,.25)", display: base && doc ? "block" : "none", flex: "none" }} />
+            <div style={{ position: "relative", width: cssW + 2 * padX, height: cssH + 2 * padY }}>
+              {!doc && <span className="spin" style={{ position: "absolute", left: padX, top: padY }} />}
+              <canvas ref={canvas} style={{ position: "absolute", left: padX, top: padY, width: cssW, height: cssH, background: "#fff", boxShadow: "0 1px 8px rgba(0,0,0,.25)", display: base && doc ? "block" : "none" }} />
             </div>
           )}
         </div>

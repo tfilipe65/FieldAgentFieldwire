@@ -491,3 +491,6 @@ table.t.plans button.fold .caret { width: 14px; color: var(--muted); }
 .pthumb-pic { all: unset; display: block; width: 100%; min-height: 60px; cursor: pointer; background: #fff; }
 .pthumb-pic canvas { width: 100%; height: auto; display: block; }
 .pthumb-foot { display: flex; justify-content: center; padding-top: 3px; }
+.pdfv .hint-drag { margin-left: 4px; }
+@media (max-width: 1100px) { .pdfv .hint-drag { display: none; } }
+.pdfv-scroll { user-select: none; }
